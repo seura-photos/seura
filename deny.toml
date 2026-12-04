@@ -25,6 +25,11 @@ ignore = [
     # uses no cookies, and doesn't fork. Nevada's decision, 2026-11-24.
     { id = "RUSTSEC-2026-0592", reason = "url: fix 2.5.9 allowed from 2026-12-04 (#268); only Tauri's own URLs" },
     { id = "RUSTSEC-2026-0594", reason = "cookie: fix 0.18.3 allowed from 2026-12-07 (#268); no cookies, no fork" },
+    # Every pin-project-lite before 0.2.19 (2026-12-02) was yanked: its macro
+    # accepted some unsound code in the crates that use it. Seura's
+    # dependencies only use the macro; none was found writing that code. 0.2.19
+    # is allowed from 2026-12-16 (decision 0012), with #268's upgrades.
+    { crate = "pin-project-lite@0.2.17", reason = "yanked; 0.2.19 allowed from 2026-12-16 (#268)" },
 ]
 
 [licenses]
