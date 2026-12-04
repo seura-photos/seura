@@ -96,7 +96,14 @@ impl Index {
     fn cleanup_folders(&self, scope: &CleanupScope) -> Vec<FolderId> {
         match scope {
             CleanupScope::Folder { folder, subfolders } => {
-                let Some(id) = self.folder_id(folder) else {
+                // As the index spells it, or another way to the same folder,
+                // such as macOS's /var for /private/var.
+                let id = self.folder_id(folder).or_else(|| {
+                    crate::index::normalize(folder)
+                        .ok()
+                        .and_then(|folder| self.folder_id(&folder))
+                });
+                let Some(id) = id else {
                     return Vec::new();
                 };
                 let Some(chosen) = self.folder(id).map(|folder| folder.path.clone()) else {
