@@ -109,12 +109,12 @@ A single centered card: title; two sentences (what the app does; originals are n
 - **Export defaults:** format and quality, size, remove location data, include tags and rating, the same controls as the Export dialog.
 - **Updates:** Check for updates automatically; "Last checked today at 9:41"; Check now.
 
-## 10. Clean up (CLN-1 to CLN-4)
+## 10. Clean up (CLN-1 to CLN-5)
 
 - **A dialog,** from File → Clean up on macOS, ⋯ → Clean up on Windows, or a folder's right-click menu (which starts with that folder chosen).
 - **Scope** at the top: This folder (with "Include subfolders"), The whole library, or Only edit files whose photos are gone.
-- **What to remove,** checkboxes, none checked at first: Edit files; The cache; Everything (a full reset: adds settings and presets). The choices that don't apply to the scope are disabled.
+- **What to remove,** checkboxes, none checked at first: Edit files; The cache; Everything (a full reset: all of Seura's own files, CLN-2). The choices that don't apply to the scope are disabled: This folder offers Edit files only; The whole library offers all three; Only edit files whose photos are gone offers Edit files only, already ticked. Ticking Everything ticks The cache and locks it; Edit files stays its own box, unticked unless the user ticks it.
 - **Preview,** updating as the choices change: how many edit files, how big the cache, and above all how many photos will lose their edits, tags, or ratings.
 - **Buttons:** Export edited photos first… on the left; Cancel and Move to Recycle Bin (Trash on the Mac; danger style, disabled until something is chosen) on the right. Cancel has the focus.
-- **A full reset** asks once more: "Seura will forget your library and settings and start again with the Welcome screen. Your photos aren't touched." Then it does.
+- **A full reset** asks once more: "Seura will forget your library and settings and start again with the Welcome screen. Your photos aren't touched." Then, with Edit files unticked, "Your edits, tags, and ratings stay beside your photos.", or, ticked, "Your edits, tags, and ratings go to the Recycle Bin" (Trash on the Mac). Then it does.
 
