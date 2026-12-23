@@ -94,6 +94,7 @@ AI is optional and off by default. At launch it uses the user's own API key with
 **Not in v1, candidates for later:**
 
 - RAW camera files, video, and spot removal
+- HDR: showing iPhone HDR photos with their extra brightness on screens that support it, by reading the gain map in the file. Until then Seura shows and exports the standard picture. It affects the Viewer, thumbnails, the Editor, and export, and needs a design for how edits apply to it (#60)
 - Face recognition and natural-language search
 - Importing edits from Apple `.AAE` files and old Picasa `.picasa.ini` files
 - Slideshows, printing, and sharing to online services
