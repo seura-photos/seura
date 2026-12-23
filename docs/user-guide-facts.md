@@ -269,7 +269,7 @@ Wording and structure are the design session's. Things not built yet are collect
 - How that can change a PNG's look compared with apps that ignore these chunks: a gamma of 1.0 or 1.8 used to look much too dark and now looks right (a stored 128 shows as about 188 and 146). A gamma of 2.2 alone darkens deep shadows slightly compared with sRGB (a stored 30 shows as about 24). A file labeled wrongly looks a little off, and Seura can't tell. [journal 2026-11-03-png-color-chunks]
 - Chunks that make no sense (a zero gamma, primaries in a line) are ignored, and the file is taken as sRGB. [journal 2026-11-03-decoding]
 - Still open (#188): 16-bit PNGs are read at 8 bits; profiles built on lookup tables still clip, which is rare for photos. [#188; journal 2026-11-03-decoding]
-- On a Mac with an XDR display, iPhone HEIC photos can look brighter in Apple's Photos and Preview than in Seura; Seura shows the standard picture, not the HDR gain map. A design question, not planned for M7 (#60). [#60; m7-plan "Not in M7"]
+- On a Mac with an XDR display, iPhone HEIC photos can look brighter in Apple's Photos and Preview than in Seura; Seura shows the standard picture, not the HDR gain map. Not in 1.0; a candidate for later (Nevada, 2026-12-23, #60). [#60; m7-plan "Not in M7"]
 
 ## Cloud-synced folders
 
