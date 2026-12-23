@@ -160,3 +160,21 @@ fn shadows_after_contrast_is_rejected_for_its_order() {
     let message = error.to_string();
     assert!(message.contains("order"), "{message}");
 }
+
+/// A file made to nest far deeper than the parser allows, by hiding each
+/// level in serde_json's own marker for raw JSON (RUSTSEC-2026-0650). It
+/// overflowed the stack and ended the app; it has to be an ordinary error,
+/// so the photo shows as having an unreadable edit file (FIL-4). The app's
+/// dependencies turn on the feature that reads the marker, so this checks
+/// what users run when the whole workspace is tested together.
+#[test]
+fn a_file_nested_to_overflow_the_stack_is_an_error() {
+    let mut nested = "1".to_string();
+    for _ in 0..400 {
+        let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120))
+            .replace('\\', "\\u005c")
+            .replace('"', "\\u0022");
+        nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+    }
+    assert!(EditDocument::parse(nested.as_bytes()).is_err());
+}
