@@ -1,6 +1,6 @@
 # M7 work plan: Release readiness
 
-Status: agreed · Last updated: 2026-11-24
+Status: agreed · Last updated: 2026-12-04
 
 The working plan for milestone M7 from the [milestone plan](milestone-plan.md): everything between "works for me" and "ready for strangers". It breaks the milestone into slices, one pull request each (or a few, lettered), in order. Drafted by Claude Code from the milestone plan, the [functional spec](functional-spec.md), the [user flows](ux/user-flows.md) and [wireframes](ux/wireframes.md), the [technical design](technical-design.md), the decision records, and the open issues under the "M7" milestone. The questions it couldn't settle are at the end, all answered: the design questions by a design session (#270, with the website's update manifests in website #15), and questions 1, 2 and 10 by Nevada.
 
@@ -46,6 +46,8 @@ New in M7:
 ## Slices
 
 The order puts what depends on Nevada's purchases and on design answers early, so they can run in the background, and the beta last.
+
+**Order changed (Nevada, 2026-12-04):** after slice 3, the slices run 4, 5, 7, 8, 11, then 2 (updates), then 9 and 10 (the audits, which then cover the updater), then 1 (signing), 13 (the beta) and 14. Signing waits on the Apple enrollment and SignPath, and changes how the app is built rather than what it does, so it comes last, just before the beta. Updates don't need it: the updater checks packages against its own key. The user guide (12) goes on alongside.
 
 ### 0. Carried in (#156)
 
