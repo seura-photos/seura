@@ -1037,6 +1037,24 @@ button {
   font-size: 0.875em;
 }
 
+/* The note, or what a custom size needs, in the same place. */
+.export-size-notes {
+  display: grid;
+}
+
+.export-size-notes > p {
+  grid-area: 1 / 1;
+}
+
+.export-size-notes > .unseen {
+  visibility: hidden;
+}
+
+.dialog p.export-size-note.wrong,
+.settings-window p.export-size-note.wrong {
+  color: var(--color-danger);
+}
+
 .paste-groups {
   margin-top: 1rem;
 }
@@ -1047,8 +1065,7 @@ button {
   font-size: 0.875em;
 }
 
-.dialog p.export-hint,
-.settings-window p.export-hint {
+.dialog p.export-hint {
   margin: 0.25rem 0 0;
   color: var(--color-danger);
   font-size: 0.875em;
