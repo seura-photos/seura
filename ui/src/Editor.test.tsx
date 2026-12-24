@@ -1316,4 +1316,26 @@ describe("Editor", () => {
     await brightness();
     expect(screen.queryByText(/Downloading/)).toBeNull();
   });
+
+  it("says it's downloading as soon as Try again is pressed (#162)", async () => {
+    let answer: ((value: unknown) => void) | null = null;
+    let tried = false;
+    mocks.openPhoto.mockImplementation((_id, _width, _height, download) => {
+      if (download) return Promise.resolve({ status: "error", error: "offline" });
+      if (tried) return new Promise((resolve) => (answer = resolve));
+      return Promise.resolve({ status: "ok", data: { kind: "cloudOnly", size: 9_400_000 } });
+    });
+    edit();
+    const again = await screen.findByRole("button", { name: "Try again" });
+    tried = true;
+    fireEvent.click(again);
+    expect(screen.getByText(/Downloading 9.4 MB from the cloud/)).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    await waitFor(() => expect(answer).not.toBeNull());
+    await act(async () => {
+      answer?.({ status: "ok", data: mocks.opened });
+      await Promise.resolve();
+    });
+    await brightness();
+  });
 });

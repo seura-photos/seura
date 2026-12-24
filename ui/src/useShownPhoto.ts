@@ -20,7 +20,7 @@ type Status =
   | { kind: "loading" }
   | { kind: "shown"; id: number; full: Size; settings: RenderSettings }
   | { kind: "downloading"; size: number }
-  | { kind: "downloadFailed" }
+  | { kind: "downloadFailed"; size: number }
   | { kind: "inCloud"; size: number }
   | { kind: "failed"; reason: string };
 
@@ -133,11 +133,12 @@ export function useShownPhoto(
           setStatus({ kind: "inCloud", size: result.data.size ?? 0 });
           return;
         }
-        setStatus({ kind: "downloading", size: result.data.size ?? 0 });
+        const size = result.data.size ?? 0;
+        setStatus({ kind: "downloading", size });
         result = await ask(true);
         if (!live) return;
         if (result.status === "error") {
-          setStatus({ kind: "downloadFailed" });
+          setStatus({ kind: "downloadFailed", size });
           return;
         }
       }
@@ -226,6 +227,11 @@ export function useShownPhoto(
     message,
     /** The canvases are hidden behind the cloud or the message. */
     covered: cloud !== null || message !== null,
-    tryAgain: () => setAttempt((count) => count + 1),
+    // Says it's downloading at once: the answer can take a while, when the
+    // read that failed has gone on and is only now finishing (#162).
+    tryAgain: () => {
+      setStatus((now) => (now.kind === "downloadFailed" ? { ...now, kind: "downloading" } : now));
+      setAttempt((count) => count + 1);
+    },
   };
 }
