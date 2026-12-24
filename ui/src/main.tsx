@@ -2,7 +2,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { commands } from "./bindings";
-import { keepDialogKeys } from "./dialogKeys";
 import { setRegion } from "./format";
 import { setPseudo } from "./messages";
 import { SettingsWindow } from "./Settings";
@@ -10,6 +9,7 @@ import "./styles/tokens.css";
 import "./index.css";
 import { followTextScale } from "./textScale";
 import { suppressWebViewMenu } from "./webViewMenu";
+import { keepDialogKeys } from "./dialogKeys";
 
 const root = document.getElementById("root");
 if (root === null) {
