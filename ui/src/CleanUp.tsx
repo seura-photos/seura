@@ -19,6 +19,7 @@ function leftParts(done: CleanupDone): string[] {
     done.readOnly > 0 ? t("cleanup-read-only", { count: done.readOnly }) : null,
     done.noTrash > 0 ? t("cleanup-no-trash", { count: done.noTrash, system }) : null,
     done.fileProvider > 0 ? t("cleanup-file-provider", { count: done.fileProvider }) : null,
+    done.notConnected > 0 ? t("cleanup-not-connected", { count: done.notConnected }) : null,
     done.failed > 0 ? t("cleanup-failed", { count: done.failed, system }) : null,
     done.failedReason !== null
       ? t("delete-failed-reason", { reason: done.failedReason, system })
@@ -128,6 +129,12 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
   const ready =
     stage === "choosing" && ((editFiles && count > 0) || clearsCache) && (!editFiles || !!summary);
   const edited = summary?.edited ?? [];
+  const confirm = everything
+    ? t("cleanup-confirm-everything")
+    : !clearsCache
+      ? t("delete-confirm", { system })
+      : // The cache is deleted, not moved (decision 0018).
+        t(editFiles ? "cleanup-confirm-both" : "cleanup-confirm-cache");
 
   async function run() {
     setStage("working");
@@ -279,15 +286,26 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
                       <strong>{t("cleanup-photos-losing", { count: summary.photosLosing })}</strong>
                     </p>
                   )}
-                  <p>
-                    {count > 0
-                      ? t("cleanup-edit-files-go", {
-                          count,
-                          size: formatBytes(summary.size ?? 0),
-                          system,
-                        })
-                      : t("cleanup-no-edit-files")}
-                  </p>
+                  {count > 0 && (
+                    <p>
+                      {t("cleanup-edit-files-go", {
+                        count,
+                        size: formatBytes(summary.size ?? 0),
+                        system,
+                      })}
+                    </p>
+                  )}
+                  {summary.orphans > 0 && (
+                    <p>
+                      {t(scope === "orphans" ? "cleanup-only-orphans-go" : "cleanup-orphans-go", {
+                        count: summary.orphans,
+                      })}
+                    </p>
+                  )}
+                  {summary.notConnected > 0 && (
+                    <p>{t("cleanup-not-connected-stay", { count: summary.notConnected })}</p>
+                  )}
+                  {count === 0 && summary.notConnected === 0 && <p>{t("cleanup-no-edit-files")}</p>}
                 </>
               )}
               {everything && <p>{t("cleanup-everything-goes", { system })}</p>}
@@ -332,10 +350,7 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
             disabled={!ready}
             onClick={() => (everything ? setStage("confirming") : void run())}
           >
-            {/* The cache alone is deleted, not moved (decision 0018). */}
-            {clearsCache && !everything && !editFiles
-              ? t("cleanup-confirm-cache")
-              : t("delete-confirm", { system })}
+            {confirm}
           </button>
         </div>
       </div>

@@ -52,7 +52,12 @@ pub struct CleanupChoices {
 #[derive(Clone, Debug, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CleanupSummary {
+    /// Every edit file that would go.
     pub edit_files: u32,
+    /// Of those, the ones whose photo is gone.
+    pub orphans: u32,
+    /// Edit files that would be left, on drives that aren't connected.
+    pub not_connected: u32,
     /// In bytes.
     pub size: f64,
     /// Photos that would lose edits, tags or a rating.
@@ -72,6 +77,8 @@ pub struct CleanupDone {
     pub no_trash: u32,
     /// Left where they are: macOS refuses Seura the Trash there (#112).
     pub file_provider: u32,
+    /// Left where they are: their drive isn't connected (LIB-6).
+    pub not_connected: u32,
     /// Left for another reason.
     pub failed: u32,
     /// The first such reason, in the system's words, if it gave one.
@@ -95,6 +102,7 @@ impl CleanupDone {
                 CleanupProblem::ReadOnly => done.read_only += 1,
                 CleanupProblem::NoTrash => done.no_trash += 1,
                 CleanupProblem::FileProvider => done.file_provider += 1,
+                CleanupProblem::NotConnected => done.not_connected += 1,
                 CleanupProblem::Failed(reason) => {
                     done.failed += 1;
                     if !reason.is_empty() {
@@ -144,10 +152,12 @@ pub fn preview<R: Runtime>(
     place: &CleanupWhere,
 ) -> Result<CleanupSummary, String> {
     let library = app.state::<Library>();
-    let index = library.index.read().expect("index lock");
-    let preview = index.cleanup_preview(&scope(&index, place)?);
+    let scope = scope(&library.index.read().expect("index lock"), place)?;
+    let preview = Index::cleanup_preview(&library.index, &scope);
     Ok(CleanupSummary {
         edit_files: preview.edit_files as u32,
+        orphans: preview.orphans as u32,
+        not_connected: preview.not_connected as u32,
         size: preview.size as f64,
         photos_losing: preview.photos_losing as u32,
         edited: preview.edited.iter().map(|id| id.value()).collect(),

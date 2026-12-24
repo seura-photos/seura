@@ -32,7 +32,7 @@ mod undo;
 mod watch;
 
 pub use changes::{Change, ChangeReport, MakeAction, Problem, REVERT, revert_action};
-pub use cleanup::{CleanupPreview, CleanupProblem, CleanupReport, CleanupScope, CleanupTarget};
+pub use cleanup::{CleanupPreview, CleanupProblem, CleanupReport, CleanupScope};
 pub use delete::{DeleteProblem, DeleteReport};
 pub use fingerprint::{fingerprint_file, to_hex};
 pub use formats::Format;

@@ -583,6 +583,8 @@ export type CleanupDone = {
 	noTrash: number,
 	/**  Left where they are: macOS refuses Seura the Trash there (#112). */
 	fileProvider: number,
+	/**  Left where they are: their drive isn't connected (LIB-6). */
+	notConnected: number,
 	/**  Left for another reason. */
 	failed: number,
 	/**  The first such reason, in the system's words, if it gave one. */
@@ -597,7 +599,12 @@ export type CleanupDone = {
 
 /**  What would go, before anything does (CLN-3). */
 export type CleanupSummary = {
+	/**  Every edit file that would go. */
 	editFiles: number,
+	/**  Of those, the ones whose photo is gone. */
+	orphans: number,
+	/**  Edit files that would be left, on drives that aren't connected. */
+	notConnected: number,
 	/**  In bytes. */
 	size: number | null,
 	/**  Photos that would lose edits, tags or a rating. */

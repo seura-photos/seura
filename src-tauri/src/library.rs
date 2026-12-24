@@ -865,7 +865,8 @@ impl Library {
     /// Removes the edit files a scope covers (CLN-2, CLN-4), then saves the
     /// index and tells the UI. Clean up isn't undone with Ctrl+Z, since the
     /// files can be put back from the Recycle Bin or Trash; the changes
-    /// before it aren't either, as they were to files now gone.
+    /// before it aren't either, as they were to files now gone. When only
+    /// orphans went, no photo changed, so those still are (BRW-11).
     pub fn clean_up<R: Runtime>(
         &self,
         app: &AppHandle<R>,
@@ -876,13 +877,13 @@ impl Library {
             // One write at a time, as with the Library's changes.
             let mut history = self.history.lock().expect("history lock");
             let report = Index::clean_up(&self.index, scope, trash_all);
-            if report.removed > 0 {
+            if report.photos > 0 {
                 *history = History::default();
                 crate::menu::history_changed(app, None, None);
             }
             report
         };
-        if report.removed > 0 {
+        if report.photos > 0 {
             self.save();
             // Edited photos' thumbnails show them unedited again.
             self.queue_all(app);

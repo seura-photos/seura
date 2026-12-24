@@ -1219,7 +1219,7 @@ cleanup-scope-orphans = Only edit files whose photos are gone
 cleanup-what = What to remove
 cleanup-edit-files = Edit files: your edits, tags, and ratings
 cleanup-cache = The cache: thumbnails, which Seura can make again
-cleanup-everything = Everything: reset Seura and start again
+cleanup-everything = Reset Seura: remove its settings, presets, and cache, and start again
 # The preview, following the choices.
 cleanup-nothing-chosen = Choose what to remove.
 cleanup-counting = Counting edit files…
@@ -1243,6 +1243,23 @@ cleanup-edit-files-go =
             }
     }
 cleanup-no-edit-files = There are no edit files here to remove.
+# Edit files with no photo beside them, among those that go.
+cleanup-orphans-go =
+    { $count ->
+        [one] 1 of these edit files is for a photo that's gone. If you moved or renamed that photo, its edits, tags, and rating are in this file.
+       *[other] { $count } of these edit files are for photos that are gone. If you moved or renamed those photos, their edits, tags, and ratings are in these files.
+    }
+# The same, when only those were chosen.
+cleanup-only-orphans-go =
+    { $count ->
+        [one] If you moved or renamed this photo, its edits, tags, and rating are in this file.
+       *[other] If you moved or renamed these photos, their edits, tags, and ratings are in these files.
+    }
+cleanup-not-connected-stay =
+    { $count ->
+        [one] 1 edit file is on a drive that isn't connected, so it'll be left as it is.
+       *[other] { $count } edit files are on a drive that isn't connected, so they'll be left as they are.
+    }
 cleanup-everything-goes =
     { $system ->
         [mac] Seura's settings, presets, marks from reviews, and unreadable edit files it set aside go to the Trash.
@@ -1256,8 +1273,12 @@ cleanup-cache-goes =
     }
 cleanup-export-first = Export edited photos first…
 cleanup-cancel = Cancel
-# The button when only the cache is chosen: it's deleted, not moved.
+# The main button says what it does. Edit files alone use Delete's button.
+# The cache alone is deleted, not moved.
 cleanup-confirm-cache = Clear the cache
+cleanup-confirm-both = Clean up
+# It asks once more, hence the ellipsis.
+cleanup-confirm-everything = Reset Seura…
 cleanup-working = Cleaning up…
 # A full reset asks once more.
 cleanup-reset-title = Reset Seura Photos?
@@ -1307,6 +1328,11 @@ cleanup-file-provider =
     { $count ->
         [one] 1 edit file is in a cloud service's folder, where macOS doesn't let Seura Photos move files to the Trash, so it's left as it is.
        *[other] { $count } edit files are in a cloud service's folder, where macOS doesn't let Seura Photos move files to the Trash, so they're left as they are.
+    }
+cleanup-not-connected =
+    { $count ->
+        [one] 1 edit file is on a drive that isn't connected, so it's left as it is.
+       *[other] { $count } edit files are on a drive that isn't connected, so they're left as they are.
     }
 cleanup-failed =
     { $count ->

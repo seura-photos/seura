@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CleanupDone, FolderInfo } from "./bindings";
+import type { CleanupDone, CleanupSummary, FolderInfo } from "./bindings";
 import { CleanUp } from "./CleanUp";
 import { MoreButton } from "./MoreButton";
 import { useStore } from "./store";
@@ -32,11 +32,22 @@ const done = (change: Partial<CleanupDone> = {}): CleanupDone => ({
   readOnly: 0,
   noTrash: 0,
   fileProvider: 0,
+  notConnected: 0,
   failed: 0,
   failedReason: null,
   cacheProblem: null,
   reset: false,
   resetProblem: null,
+  ...change,
+});
+
+const summary = (change: Partial<CleanupSummary> = {}): CleanupSummary => ({
+  editFiles: 3,
+  orphans: 0,
+  notConnected: 0,
+  size: 2048,
+  photosLosing: 2,
+  edited: [11, 12],
   ...change,
 });
 
@@ -49,9 +60,7 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
 
   beforeEach(() => {
     mocks.cacheSize.mockImplementation(() => ok(52_428_800));
-    mocks.cleanupPreview.mockImplementation(() =>
-      ok({ editFiles: 3, size: 2048, photosLosing: 2, edited: [11, 12] }),
-    );
+    mocks.cleanupPreview.mockImplementation(() => ok(summary()));
     mocks.cleanUp.mockImplementation(() => ok(done()));
     mocks.exportStart.mockImplementation(() => ok({}));
     vi.stubGlobal("location", { ...window.location, reload });
@@ -104,7 +113,7 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     await open(summer);
     expect(radio(/This folder: Summer/).checked).toBe(true);
     expect(box(/^The cache/).disabled).toBe(true);
-    expect(box(/^Everything/).disabled).toBe(true);
+    expect(box(/^Reset Seura/).disabled).toBe(true);
     fireEvent.click(box(/^Edit files/));
     fireEvent.click(box(/Include subfolders/));
     await waitFor(() => expect(button("Move to Recycle Bin").disabled).toBe(false));
@@ -152,9 +161,57 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     await open();
     fireEvent.click(box(/^Edit files/));
     expect(button("Move to Recycle Bin").disabled).toBe(true);
-    answer({ status: "ok", data: { editFiles: 0, size: 0, photosLosing: 0, edited: [] } });
+    answer({ status: "ok", data: summary({ editFiles: 0, size: 0, photosLosing: 0, edited: [] }) });
     await screen.findByText("There are no edit files here to remove.");
     expect(button("Move to Recycle Bin").disabled).toBe(true);
+  });
+
+  it("says what orphaned edit files may hold, and what stays on a drive that's away", async () => {
+    mocks.cleanupPreview.mockImplementation((place: { kind: string }) =>
+      ok(
+        place.kind === "orphans"
+          ? summary({ editFiles: 2, orphans: 2, photosLosing: 0, edited: [] })
+          : summary({ orphans: 1, notConnected: 12 }),
+      ),
+    );
+    await open();
+    fireEvent.click(box(/^Edit files/));
+    const status = screen.getByRole("status");
+    await waitFor(() =>
+      expect(status.textContent).toContain("1 of these edit files is for a photo that's gone."),
+    );
+    expect(status.textContent).toContain(
+      "12 edit files are on a drive that isn't connected, so they'll be left as they are.",
+    );
+    fireEvent.click(radio(/photos are gone/));
+    await waitFor(() =>
+      expect(status.textContent).toContain("If you moved or renamed these photos, their edits"),
+    );
+    expect(status.textContent).not.toContain("of these edit files");
+  });
+
+  it("only says what stays when every edit file is on a drive that's away", async () => {
+    mocks.cleanupPreview.mockImplementation(() =>
+      ok(summary({ editFiles: 0, notConnected: 1, size: 0, photosLosing: 0, edited: [] })),
+    );
+    await open();
+    fireEvent.click(box(/^Edit files/));
+    await screen.findByText(
+      "1 edit file is on a drive that isn't connected, so it'll be left as it is.",
+    );
+    expect(screen.queryByText(/no edit files here/)).toBeNull();
+    expect(button("Move to Recycle Bin").disabled).toBe(true);
+  });
+
+  it("names what the main button does", async () => {
+    await open();
+    button("Move to Recycle Bin");
+    fireEvent.click(box(/^The cache/));
+    button("Clear the cache");
+    fireEvent.click(box(/^Edit files/));
+    button("Clean up");
+    fireEvent.click(box(/^Reset Seura/));
+    button("Reset Seura…");
   });
 
   it("says the cache alone is cleared, not moved (decision 0018)", async () => {
@@ -167,22 +224,22 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     );
   });
 
-  it("locks the cache with Everything, asks once more, and starts again (CLN-2)", async () => {
+  it("locks the cache with Reset Seura, asks once more, and starts again (CLN-2)", async () => {
     mocks.cleanUp.mockImplementation(() => ok(done({ removed: 0, reset: true })));
     await open();
-    fireEvent.click(box(/^Everything/));
+    fireEvent.click(box(/^Reset Seura/));
     expect(box(/^The cache/).checked).toBe(true);
     expect(box(/^The cache/).disabled).toBe(true);
     expect(box(/^Edit files/).checked).toBe(false);
-    fireEvent.click(button("Move to Recycle Bin"));
+    fireEvent.click(button("Reset Seura…"));
     const asking = await screen.findByRole("alertdialog", { name: "Reset Seura Photos?" });
     expect(asking.textContent).toContain("Your edits, tags, and ratings stay beside your photos.");
     expect(document.activeElement).toBe(button("Cancel"));
     expect(mocks.cleanUp).not.toHaveBeenCalled();
     // Cancel goes back to the choices, as they were.
     fireEvent.click(button("Cancel"));
-    expect(box(/^Everything/).checked).toBe(true);
-    fireEvent.click(button("Move to Recycle Bin"));
+    expect(box(/^Reset Seura/).checked).toBe(true);
+    fireEvent.click(button("Reset Seura…"));
     fireEvent.click(button("Reset"));
     await waitFor(() => expect(reload).toHaveBeenCalled());
     expect(mocks.cleanUp).toHaveBeenCalledWith(
@@ -192,17 +249,18 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
   });
 
   it("says when the edits go too, and what a reset left, before Welcome", async () => {
-    mocks.cleanUp.mockImplementation(() => ok(done({ readOnly: 1, reset: true })));
+    mocks.cleanUp.mockImplementation(() => ok(done({ readOnly: 1, notConnected: 2, reset: true })));
     await open();
     fireEvent.click(box(/^Edit files/));
-    fireEvent.click(box(/^Everything/));
-    await waitFor(() => expect(button("Move to Recycle Bin").disabled).toBe(false));
-    fireEvent.click(button("Move to Recycle Bin"));
+    fireEvent.click(box(/^Reset Seura/));
+    await waitFor(() => expect(button("Reset Seura…").disabled).toBe(false));
+    fireEvent.click(button("Reset Seura…"));
     const asking = await screen.findByRole("alertdialog", { name: "Reset Seura Photos?" });
     expect(asking.textContent).toContain("Your edits, tags, and ratings go to the Recycle Bin.");
     fireEvent.click(button("Reset"));
     const left = await screen.findByRole("alertdialog", { name: /some things were left/ });
     expect(left.textContent).toContain("1 edit file is in a read-only folder");
+    expect(left.textContent).toContain("2 edit files are on a drive that isn't connected");
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(button("OK"));
     expect(reload).toHaveBeenCalled();
@@ -213,8 +271,8 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
       ok(done({ removed: 0, resetProblem: "no Recycle Bin there" })),
     );
     await open();
-    fireEvent.click(box(/^Everything/));
-    fireEvent.click(button("Move to Recycle Bin"));
+    fireEvent.click(box(/^Reset Seura/));
+    fireEvent.click(button("Reset Seura…"));
     fireEvent.click(await screen.findByRole("button", { name: "Reset" }));
     await waitFor(() =>
       expect(useStore.getState().notice).toBe("Seura wasn't reset: no Recycle Bin there"),
