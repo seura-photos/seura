@@ -351,7 +351,6 @@ export function Library({ inert = false }: { inert?: boolean }) {
           <p className="empty">{t("library-empty")}</p>
         ) : shown ? (
           <>
-            <NoticeBar ids={[...selection.ids]} photos={photos} />
             <div className="folder-heading">
               {/* In full on hover, wherever they're cut short (#72). */}
               <h1 className="view-title" title={shown.title}>
@@ -470,7 +469,12 @@ export function Library({ inert = false }: { inert?: boolean }) {
         ) : (
           <p className="empty">{t("library-pick-folder")}</p>
         )}
-        <Message />
+        {/* At the bottom, so the photos stay put as it comes and goes with
+            the selection (INT-7), and the message just above it. */}
+        <div className="library-notices">
+          <Message />
+          {folders.length > 0 && shown && <NoticeBar ids={[...selection.ids]} photos={photos} />}
+        </div>
       </main>
 
       <InfoPanel ids={[...selection.ids]} version={photos} preview />

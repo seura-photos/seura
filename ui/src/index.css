@@ -395,9 +395,30 @@ button {
   color: var(--color-text);
 }
 
-/* Problems with the selected photos' files, above the grid (flow 11), in
-   three levels (visual design, "Notice bar"): information, a caution, and
-   a problem to act on. The text is always the primary colour. */
+/* The Library's notice bar, over the grid's bottom edge, and the message just
+   above it. Taking room from the grid would move the photos at its end. */
+.library-notices {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.library-notices .message-region {
+  bottom: calc(100% + 1.5rem);
+}
+
+.library-notices .notice-bar {
+  margin: 0.5rem 1.5rem 0.75rem;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+  pointer-events: auto;
+}
+
+/* Problems with the selected photos' files (flow 11), in three levels (visual
+   design, "Notice bar"): information, a caution, and a problem to act on. The
+   text is always the primary colour. */
 .notice-bar {
   display: flex;
   align-items: center;

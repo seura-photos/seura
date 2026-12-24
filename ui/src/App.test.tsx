@@ -990,6 +990,9 @@ describe("App", () => {
     act(() => useStore.getState().selectPhoto(2, { toggle: true, range: false }));
     const bar = await screen.findByRole("alert");
     expect(bar.textContent).toContain("The edit file for IMG_2.jpg can't be read");
+    // Below the photos, so they don't move (INT-7).
+    const grid = screen.getByRole("grid");
+    expect(grid.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Start over is the confirmation; only the unreadable photo is sent.
     mocks.photos = [photo(1), photo(2)];
     fireEvent.click(within(bar).getByRole("button", { name: "Start over" }));

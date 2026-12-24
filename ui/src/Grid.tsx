@@ -26,6 +26,11 @@ import { moveFocus, type Selection } from "./selection";
 import { ThumbnailImage } from "./ThumbnailImage";
 import { thumbLabel, type ThumbState } from "./thumbState";
 
+/** Room after the last row for the notice bar, which lies over the grid's
+ * bottom edge: the last photos can be scrolled clear of it, and a row the
+ * keyboard moves to stops above it. */
+const NOTICE_ROOM = 80;
+
 type Props = {
   folder: string;
   photos: PhotoInfo[];
@@ -98,6 +103,8 @@ export function Grid({
     estimateSize: () => step,
     overscan: 2,
     paddingStart: GAP,
+    paddingEnd: NOTICE_ROOM,
+    scrollPaddingEnd: NOTICE_ROOM,
   });
   useEffect(() => virtualizer.measure(), [step, virtualizer]);
   const items = virtualizer.getVirtualItems();

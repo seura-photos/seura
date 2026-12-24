@@ -6,7 +6,8 @@ import { useStore } from "./store";
 
 /**
  * Problems with the files of the photos `ids` (the Library's selection, or
- * the Viewer's photo), at the top of the photo area, never a blocking
+ * the Viewer's photo), at the bottom of the photo area in the Library, so
+ * the photos stay put (INT-7), and at the top elsewhere, never a blocking
  * dialog (user flows, flow 11; INT-6). An edit file that can't be read
  * offers Start over; afterwards the bar says where the old file went, with
  * Show in folder (FIL-4). For one photo, it also says when its edit file
