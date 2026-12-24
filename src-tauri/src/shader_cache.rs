@@ -38,6 +38,15 @@ pub fn of_program(caches: &Path, program: &Path) -> Vec<PathBuf> {
     found
 }
 
+/// Deletes the folders [`of_program`] finds, when Seura is uninstalled
+/// (CLN-5; CLAUDE.md rule 5). Windows' own, and made again if needed, so one
+/// that can't go is left.
+pub fn remove(caches: &Path, program: &Path) {
+    for folder in of_program(caches, program) {
+        let _ = fs::remove_dir_all(folder);
+    }
+}
+
 /// Whether everything in `folder` is a shader cache of `program`'s.
 fn belongs_to(folder: &Path, program: &Path) -> bool {
     let Ok(entries) = fs::read_dir(folder) else {
@@ -379,7 +388,13 @@ mod tests {
         );
         fs::write(caches.path().join("file.dxcache"), ours()).unwrap();
 
-        assert_eq!(of_program(caches.path(), Path::new(SEURA)), [seura]);
+        let found = of_program(caches.path(), Path::new(SEURA));
+        assert_eq!(found, std::slice::from_ref(&seura));
+        let there = || fs::read_dir(caches.path()).unwrap().count();
+        let before = there();
+        remove(caches.path(), Path::new(SEURA));
+        assert!(!seura.exists());
+        assert_eq!(there(), before - 1);
         assert!(of_program(&caches.path().join("none"), Path::new(SEURA)).is_empty());
     }
 }

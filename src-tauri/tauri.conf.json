@@ -69,6 +69,13 @@
     "macOS": {
       "minimumSystemVersion": "13.0",
       "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "template": "windows/installer.nsi",
+        "installerHooks": "windows/uninstaller.nsh",
+        "customLanguageFiles": { "English": "windows/messages/English.nsh" }
+      }
     }
   }
 }

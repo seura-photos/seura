@@ -1,107 +1,156 @@
 //! Clean up for the Windows uninstaller (CLN-5): the installed app, run
 //! without a window before it's removed. It counts what would go, or
 //! removes what was chosen, as Clean up does for the whole library, and
-//! prints the outcome for the uninstaller to read.
+//! writes the outcome to a report the uninstaller reads and shows.
 //!
-//! `seura-photos --uninstalling count`
-//! `seura-photos --uninstalling remove [edit-files] [cache] [own-files]`
+//! `seura-photos --uninstalling <report> count`
+//! `seura-photos --uninstalling <report> remove [edit-files] [cache]
+//! [own-files] [anyway]`
 //!
-//! The app must not be running: the uninstaller closes it first. Unlike the
-//! app, this saves nothing: not the settings, nor the index it reads. The
-//! rest is the same code, so the same rules hold: photos are never touched,
-//! edit files and Seura's own files go to the Recycle Bin, and what can't
-//! go there is left (CLN-4).
+//! `remove` always removes what isn't the user's (decision 0013), whatever
+//! was chosen. `anyway` is for when the user uninstalls though a clean-up
+//! failed: what can go does.
+//!
+//! The report is a new file in the uninstaller's own temporary folder, which
+//! the uninstaller deletes: an INI file in UTF-16, which is what it can read
+//! with any language's text.
+//!
+//! The app must not be running when something is removed: the uninstaller
+//! closes it first. Unlike the app, this saves nothing: not the settings,
+//! nor the index it reads. The rest is the same code, so the same rules
+//! hold: photos are never touched, edit files and Seura's own files go to
+//! the Recycle Bin, and what can't go there is left (CLN-4).
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
+use std::sync::{RwLock, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use seura_library::{CleanupPreview, CleanupScope, Index, Settings, SettingsFile};
 use tauri::Manager;
 
 use crate::cleanup::{CleanupChoices, CleanupDone};
-use crate::{cache, cleanup, library, locations, shader_cache};
+use crate::messages::{FluentValue, t, t_with};
+use crate::settings_page::cache_entries_size;
+use crate::{cache, cleanup, library, locale, locations, shader_cache};
 
 /// The first argument, which nothing else starts the app with.
 const SWITCH: &str = "--uninstalling";
 
+/// How long counting may take: the page then goes on without the numbers,
+/// and this program must not still be running when it's to be removed.
+const COUNTING: Duration = Duration::from_secs(10);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Request {
     Count,
-    Remove(CleanupChoices),
+    Remove(Chosen),
 }
 
-/// What the arguments ask for: `None` when they aren't for the uninstaller,
-/// and an error for anything not understood, so nothing is removed on a
-/// guess.
-fn request(args: &[OsString]) -> Option<Result<Request, String>> {
+/// What to remove, and whether to go on past what can't be.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Chosen {
+    choices: CleanupChoices,
+    anyway: bool,
+}
+
+/// What the arguments ask for, and the report to write: `None` when they
+/// aren't for the uninstaller, and an error for anything not understood, so
+/// nothing is removed on a guess.
+fn request(args: &[OsString]) -> Option<Result<(&OsStr, Request), String>> {
     let (first, rest) = args.split_first()?;
     if first != SWITCH {
         return None;
     }
-    let words: Vec<_> = rest.iter().map(|word| word.to_string_lossy()).collect();
+    let Some((report, words)) = rest.split_first() else {
+        return Some(Err("expected a report to write".into()));
+    };
+    let words: Vec<_> = words.iter().map(|word| word.to_string_lossy()).collect();
     let words: Vec<&str> = words.iter().map(|word| &**word).collect();
-    Some(match words.split_first() {
-        Some((&"count", [])) => Ok(Request::Count),
-        Some((&"remove", chosen)) if !chosen.is_empty() => {
-            let mut choices = CleanupChoices::default();
+    let request = match words.split_first() {
+        Some((&"count", [])) => Request::Count,
+        Some((&"remove", chosen)) => {
+            let mut ask = Chosen::default();
             for word in chosen {
                 match *word {
-                    "edit-files" => choices.edit_files = true,
-                    "cache" => choices.cache = true,
-                    "own-files" => choices.everything = true,
+                    "edit-files" => ask.choices.edit_files = true,
+                    "cache" => ask.choices.cache = true,
+                    "own-files" => ask.choices.everything = true,
+                    "anyway" => ask.anyway = true,
                     other => return Some(Err(format!("unknown choice: {other}"))),
                 }
             }
-            Ok(Request::Remove(choices))
+            Request::Remove(ask)
         }
-        _ => Err("expected count, or remove and what to remove".into()),
-    })
+        _ => return Some(Err("expected count, or remove and what to remove".into())),
+    };
+    Some(Ok((report, request)))
 }
 
 /// Does what the arguments ask for, if they're the uninstaller's, and
 /// returns the program's exit code: 0 when it ran, whatever was left, and 2
 /// when it couldn't. `None` starts the app as usual.
 pub fn run(args: &[OsString]) -> Option<i32> {
-    let result = request(args)?.and_then(|request| {
-        // Only for the folders Tauri knows; no window is made, and the
-        // app's setup doesn't run.
-        let app = tauri::Builder::default()
-            .build(crate::context())
-            .map_err(|error| error.to_string())?;
-        let seura = locations::seura_folder(app.handle()).map_err(|error| error.to_string())?;
-        let caches = app
-            .path()
-            .local_data_dir()
-            .map_err(|error| error.to_string())?
-            .join("D3DSCache");
-        let program = std::env::current_exe().map_err(|error| error.to_string())?;
-        let mut lines = match request {
-            Request::Count => count(&seura).lines(),
-            Request::Remove(choices) => {
-                remove(&seura, choices, &seura_library::move_all_to_trash).lines()
-            }
-        };
-        // Only found so far: whether it's removed waits for the design (#231).
-        for folder in shader_cache::of_program(&caches, &program) {
-            lines.push(("shader-cache", folder.display().to_string()));
-        }
-        Ok(lines)
+    let result = request(args)?.and_then(|(report, request)| {
+        // First, so nothing is removed that couldn't be reported. Only ever
+        // a new file: nothing is written over.
+        let mut report = File::create_new(report).map_err(|error| error.to_string())?;
+        let lines = answer(request)?;
+        report
+            .write_all(&ini(&lines))
+            .map_err(|error| error.to_string())
     });
-    let (code, lines) = match result {
-        Ok(lines) => (0, lines),
-        Err(problem) => (2, vec![("problem", problem)]),
-    };
-    let mut out = io::stdout().lock();
-    for (name, value) in lines {
-        // One line each, whatever the system's message holds.
-        let value = value.replace(['\r', '\n'], " ");
-        // Nobody may be reading.
-        let _ = writeln!(out, "{name}={value}");
+    Some(match result {
+        Ok(()) => 0,
+        Err(problem) => {
+            // Seen only when run by hand; the uninstaller finds no answer
+            // in the report.
+            eprintln!("{problem}");
+            2
+        }
+    })
+}
+
+fn answer(request: Request) -> Result<Lines, String> {
+    // Only for the folders Tauri knows; no window is made, and the app's
+    // setup doesn't run.
+    let app = tauri::Builder::default()
+        .build(crate::context())
+        .map_err(|error| error.to_string())?;
+    let seura = locations::seura_folder(app.handle()).map_err(|error| error.to_string())?;
+    let trash_all = &seura_library::move_all_to_trash;
+    match request {
+        Request::Count => Ok(count(&seura, COUNTING).lines()),
+        Request::Remove(chosen) => {
+            let removed = remove(&seura, chosen, trash_all);
+            if removed.problems.is_empty() || chosen.anyway {
+                remove_system_s(app.handle(), trash_all);
+            }
+            Ok(removed.lines())
+        }
     }
-    let _ = out.flush();
-    Some(code)
+}
+
+/// Removes what the system kept about Seura (decision 0013): Direct3D's
+/// shader cache, and the hidden folders Seura never writes to, which go to
+/// the Recycle Bin since whatever is in them is unexpected. None of it is
+/// the user's, so what can't go is left without a word.
+fn remove_system_s(app: &tauri::AppHandle, trash_all: &dyn Fn(&[PathBuf]) -> io::Result<()>) {
+    let paths = app.path();
+    if let (Ok(local), Ok(program)) = (paths.local_data_dir(), std::env::current_exe()) {
+        shader_cache::remove(&local.join("D3DSCache"), &program);
+    }
+    let hidden: Vec<PathBuf> = [paths.app_data_dir(), paths.app_local_data_dir()]
+        .into_iter()
+        .flatten()
+        .filter(|folder| folder.is_dir())
+        .collect();
+    if !hidden.is_empty() {
+        let _ = trash_all(&hidden);
+    }
 }
 
 /// Seura's folder as the uninstaller finds it, read once and never saved.
@@ -136,105 +185,220 @@ impl Found {
     }
 }
 
-/// What `count` says.
+/// What `count` found out in time.
+#[derive(Default)]
 struct Counted {
-    preview: CleanupPreview,
-    problem: Option<String>,
+    preview: Option<CleanupPreview>,
+    /// In bytes.
+    cache: Option<u64>,
 }
 
-fn count(seura: &Path) -> Counted {
+/// Counts for no longer than `limit`. What isn't finished by then is left
+/// to end with the program; it only reads.
+fn count(seura: &Path, limit: Duration) -> Counted {
+    let until = Instant::now() + limit;
     let found = Found::read(seura);
+    let (send_size, size) = mpsc::channel();
+    let (send_preview, preview) = mpsc::channel();
+    let cache = found.cache.clone();
+    thread::spawn(move || send_size.send(cache_entries_size(&cache)));
+    if found.problem.is_none() {
+        thread::spawn(move || {
+            let preview = Index::cleanup_preview(&found.index(), &CleanupScope::Library);
+            send_preview.send(preview)
+        });
+    } else {
+        // Nothing will come, so nothing waits for it.
+        drop(send_preview);
+    }
+    let left = || until.saturating_duration_since(Instant::now());
     Counted {
-        preview: Index::cleanup_preview(&found.index(), &CleanupScope::Library),
-        problem: found.problem,
+        preview: preview.recv_timeout(left()).ok(),
+        cache: size.recv_timeout(left()).ok(),
     }
 }
 
 /// What `remove` did.
+#[derive(Default)]
 struct Removed {
     done: CleanupDone,
-    problem: Option<String>,
+    /// Why what was chosen couldn't be removed, if it couldn't.
+    problems: Vec<String>,
 }
 
-/// Removes what was chosen. The edit files go first, since the settings say
-/// where they are.
+/// Removes what was chosen, and the web view's data in any case (decision
+/// 0013). The edit files go first, since the settings say where they are,
+/// and if they can't go, the rest stays too, so the user can try again:
+/// unless `anyway`. Those left for a known reason, such as a drive that
+/// isn't connected, aren't a failure (CLN-5).
 fn remove(
     seura: &Path,
-    choices: CleanupChoices,
+    Chosen { choices, anyway }: Chosen,
     trash_all: &dyn Fn(&[PathBuf]) -> io::Result<()>,
 ) -> Removed {
     let found = Found::read(seura);
-    let mut done = CleanupDone::default();
+    let leftovers = &found.settings.leftover_caches;
+    let mut removed = Removed::default();
+    let chosen = choices.edit_files || choices.cache || choices.everything;
+    if let Some(reason) = found.problem.as_deref().filter(|_| chosen) {
+        removed.problem("uninstall-problem-settings", reason, 1);
+        if choices.edit_files && !anyway {
+            return removed;
+        }
+    }
     if choices.edit_files {
         let report = Index::clean_up(&found.index(), &CleanupScope::Library, trash_all);
-        done = CleanupDone::of(&report);
+        removed.done = CleanupDone::of(&report);
+        let done = &removed.done;
+        if done.failed > 0 {
+            let (count, reason) = (done.failed, done.failed_reason.clone());
+            let reason = reason.unwrap_or_else(|| t("uninstall-problem-unknown"));
+            removed.problem("uninstall-problem-edit-files", &reason, count);
+            if !anyway {
+                return removed;
+            }
+        }
     }
+    let mut clear = choices.cache;
     if choices.everything {
         // As in a reset: if these can't go, the cache stays with them.
         match cleanup::trash_own_files(seura, trash_all) {
-            Ok(()) => done.reset = true,
-            Err(problem) => done.reset_problem = Some(problem),
+            Ok(()) => clear = true,
+            Err(reason) => {
+                removed.problem("uninstall-problem-own-files", &reason, 1);
+                clear = clear && anyway;
+            }
         }
     }
-    if done.reset || (choices.cache && !choices.everything) {
-        done.cache_problem =
-            cache::remove_when_closed(seura, &found.cache, &found.settings.leftover_caches).err();
+    if clear {
+        if let Err(reason) = cache::remove_when_closed(seura, &found.cache, leftovers) {
+            removed.problem("uninstall-problem-cache", &reason, 1);
+        }
+    } else {
+        // Not the user's, so what can't go is left without a word.
+        let _ = cache::remove_web_views(seura, &found.cache, leftovers);
     }
-    if done.reset {
+    if choices.everything {
         cleanup::remove_empty_folder(seura);
     }
-    Removed {
-        done,
-        problem: found.problem,
-    }
+    removed
 }
 
+/// The report: names, and text the uninstaller shows as it is.
 type Lines = Vec<(&'static str, String)>;
 
-/// Adds a line for each problem there is.
-fn problems<const N: usize>(lines: &mut Lines, found: [(&'static str, Option<String>); N]) {
-    lines.extend(
-        found
-            .into_iter()
-            .filter_map(|(name, problem)| Some((name, problem?))),
-    );
+fn counted(id: &str, count: usize) -> String {
+    t_with(id, &[("count", FluentValue::from(count as u32))])
 }
 
 impl Counted {
+    /// `edit-files` is how many would go, and there only if they were
+    /// counted; `going`, `orphans`, and `not-connected` are what the page
+    /// says about them.
     fn lines(self) -> Lines {
-        let mut lines = vec![
-            ("edit-files", self.preview.edit_files.to_string()),
-            ("orphans", self.preview.orphans.to_string()),
-            ("photos-losing", self.preview.photos_losing.to_string()),
-            ("edited-photos", self.preview.edited.len().to_string()),
-            ("not-connected", self.preview.not_connected.to_string()),
-        ];
-        problems(&mut lines, [("settings-problem", self.problem)]);
+        let mut lines = Vec::new();
+        if let Some(bytes) = self.cache {
+            lines.push(("cache-size", size(bytes, &locale::decimal_separator())));
+        }
+        let Some(preview) = self.preview else {
+            return lines;
+        };
+        let (go, away) = (preview.edit_files, preview.not_connected);
+        lines.push(("edit-files", go.to_string()));
+        if go > 0 {
+            let mut going = counted("uninstall-edit-files-go", go);
+            if preview.photos_losing > 0 {
+                let losing = counted("uninstall-photos-losing", preview.photos_losing);
+                going = format!("{losing} {going}");
+            }
+            lines.push(("going", going));
+        } else if away == 0 {
+            lines.push(("going", t("uninstall-no-edit-files")));
+        }
+        if preview.orphans > 0 {
+            lines.push(("orphans", counted("uninstall-orphans-go", preview.orphans)));
+        }
+        if away > 0 {
+            let id = if go > 0 {
+                "uninstall-not-connected-stay"
+            } else {
+                "uninstall-only-not-connected-stay"
+            };
+            lines.push(("not-connected", counted(id, away)));
+        }
         lines
     }
 }
 
 impl Removed {
+    fn problem(&mut self, id: &str, reason: &str, count: u32) {
+        let reason = reason.trim_end().trim_end_matches('.');
+        self.problems.push(t_with(
+            id,
+            &[
+                ("count", FluentValue::from(count)),
+                ("reason", FluentValue::from(reason)),
+            ],
+        ));
+    }
+
+    /// `problem` is there if something chosen couldn't be removed; the
+    /// others are the reasons edit files were left.
     fn lines(self) -> Lines {
         let done = self.done;
-        let mut lines = vec![
-            ("removed", done.removed.to_string()),
-            ("read-only", done.read_only.to_string()),
-            ("no-trash", done.no_trash.to_string()),
-            ("not-connected", done.not_connected.to_string()),
-            ("failed", done.failed.to_string()),
-        ];
-        problems(
-            &mut lines,
-            [
-                ("failed-reason", done.failed_reason),
-                ("cache-problem", done.cache_problem),
-                ("own-files-problem", done.reset_problem),
-                ("settings-problem", self.problem),
-            ],
-        );
+        let mut lines = Vec::new();
+        if !self.problems.is_empty() {
+            lines.push(("problem", self.problems.join("; ")));
+        }
+        for (name, id, count) in [
+            ("read-only", "uninstall-read-only", done.read_only),
+            ("no-trash", "uninstall-no-trash", done.no_trash),
+            (
+                "not-connected",
+                "uninstall-not-connected",
+                done.not_connected,
+            ),
+            ("failed", "uninstall-failed", done.failed),
+        ] {
+            if count > 0 {
+                lines.push((name, counted(id, count as usize)));
+            }
+        }
         lines
     }
+}
+
+/// A size as the UI writes it (`formatBytes`): "1.2 GB", in decimal units,
+/// with the region's decimal separator (ACC-6).
+fn size(bytes: u64, separator: &str) -> String {
+    if bytes < 1000 {
+        return counted("size-bytes", bytes as usize);
+    }
+    let units = ["size-kb", "size-mb", "size-gb", "size-tb"];
+    let mut value = bytes as f64 / 1000.0;
+    let mut unit = 0;
+    while value >= 1000.0 && unit < units.len() - 1 {
+        value /= 1000.0;
+        unit += 1;
+    }
+    let digits = if value >= 100.0 { 0 } else { 1 };
+    let text = format!("{value:.digits$}");
+    let text = text.strip_suffix(".0").unwrap_or(&text);
+    let text = text.replace('.', separator);
+    t_with(units[unit], &[("size", FluentValue::from(text))])
+}
+
+/// The report's bytes: one section, and `finished` last, which says that
+/// the rest is there.
+fn ini(lines: &Lines) -> Vec<u8> {
+    let mut text = String::from("\u{feff}[seura]\r\n");
+    for (name, value) in lines {
+        // One line each, whatever the system's message holds.
+        let value = value.replace(['\r', '\n'], " ");
+        text += &format!("{name}={value}\r\n");
+    }
+    text += "finished=yes\r\n";
+    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
 }
 
 #[cfg(test)]
@@ -247,6 +411,26 @@ mod tests {
     /// Enough to be taken for a photo: the scan looks at the first bytes.
     const JPEG: &[u8] = b"\xff\xd8\xff\xe0 a photo";
     const EDITED: &str = r#"{"format":"seura-edit","version":"1.0","rating":4}"#;
+
+    fn choose(edit_files: bool, cache: bool, everything: bool) -> Chosen {
+        Chosen {
+            choices: CleanupChoices {
+                edit_files,
+                cache,
+                everything,
+            },
+            anyway: false,
+        }
+    }
+
+    /// Long enough for a test's few files on a busy computer.
+    const LIMIT: Duration = Duration::from_secs(60);
+
+    /// The report, read back as the uninstaller does.
+    fn line(lines: &Lines, name: &str) -> Option<String> {
+        let found = lines.iter().find(|(key, _)| *key == name);
+        found.map(|(_, value)| value.clone())
+    }
 
     /// A home folder with a library of two photos, one with an edit file,
     /// an edit file whose photo is gone, and Seura's folder.
@@ -318,12 +502,8 @@ mod tests {
         /// Removes the choices, with a stand-in for the Recycle Bin that
         /// notes what it's given.
         fn remove(&self, edit_files: bool, cache: bool, everything: bool) -> Removed {
-            let choices = CleanupChoices {
-                edit_files,
-                cache,
-                everything,
-            };
-            remove(&self.path("Seura Photos"), choices, &|paths| {
+            let chosen = choose(edit_files, cache, everything);
+            remove(&self.path("Seura Photos"), chosen, &|paths| {
                 for path in paths {
                     let name = path.file_name().unwrap().to_string_lossy();
                     self.trashed.borrow_mut().push(name.into_owned());
@@ -368,45 +548,115 @@ mod tests {
 
     #[test]
     fn only_the_uninstaller_s_arguments_are_understood() {
-        let ask = |words: &[&str]| {
-            let args: Vec<OsString> = words.iter().map(OsString::from).collect();
-            request(&args)
-        };
+        let args = |words: &[&str]| -> Vec<OsString> { words.iter().map(OsString::from).collect() };
         // The app starts as usual.
-        assert_eq!(ask(&[]), None);
-        assert_eq!(ask(&["photo.jpg"]), None);
-        assert_eq!(ask(&["count"]), None);
-
-        assert_eq!(ask(&[SWITCH, "count"]), Some(Ok(Request::Count)));
-        let choices = CleanupChoices {
-            edit_files: true,
-            cache: true,
-            everything: false,
-        };
+        for others in [&[][..], &["photo.jpg"], &["count"]] {
+            assert_eq!(request(&args(others)), None);
+        }
+        let report = OsStr::new("r.ini");
         assert_eq!(
-            ask(&[SWITCH, "remove", "cache", "edit-files"]),
-            Some(Ok(Request::Remove(choices)))
+            request(&args(&[SWITCH, "r.ini", "count"])),
+            Some(Ok((report, Request::Count)))
+        );
+        assert_eq!(
+            request(&args(&[SWITCH, "r.ini", "remove", "cache", "edit-files"])),
+            Some(Ok((report, Request::Remove(choose(true, true, false)))))
+        );
+        // Only what's always removed.
+        assert_eq!(
+            request(&args(&[SWITCH, "r.ini", "remove"])),
+            Some(Ok((report, Request::Remove(Chosen::default()))))
         );
         for wrong in [
             &[SWITCH][..],
-            &[SWITCH, "remove"],
-            &[SWITCH, "count", "cache"],
-            &[SWITCH, "remove", "cache", "everything"],
-            &[SWITCH, "cache"],
+            &[SWITCH, "r.ini"],
+            &[SWITCH, "r.ini", "count", "cache"],
+            &[SWITCH, "r.ini", "remove", "cache", "everything"],
+            &[SWITCH, "r.ini", "cache"],
         ] {
-            assert!(matches!(ask(wrong), Some(Err(_))), "{wrong:?}");
+            assert!(matches!(request(&args(wrong)), Some(Err(_))), "{wrong:?}");
         }
+    }
+
+    #[test]
+    fn a_file_that_exists_is_never_written_over() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a.jpg");
+        fs::write(&file, JPEG).unwrap();
+        let args = [SWITCH.into(), file.clone().into(), "remove".into()];
+        assert_eq!(run(&args), Some(2));
+        assert_eq!(fs::read(&file).unwrap(), JPEG);
     }
 
     #[test]
     fn counting_changes_nothing_cln_3() {
         let home = Home::new();
         let before = home.files();
-        let counted = count(&home.path("Seura Photos"));
-        assert_eq!(counted.preview.edit_files, 2);
-        assert_eq!(counted.preview.orphans, 1);
-        assert_eq!(counted.preview.photos_losing, 1);
+        let counted = count(&home.path("Seura Photos"), LIMIT);
+        assert!(counted.cache.unwrap() > 0);
+        let lines = counted.lines();
+        assert_eq!(line(&lines, "edit-files").unwrap(), "2");
+        assert_eq!(
+            line(&lines, "going").unwrap(),
+            "1 photo will lose its edits, tags, or rating. 2 edit files go to the Recycle Bin."
+        );
+        assert_eq!(
+            line(&lines, "orphans").unwrap(),
+            "1 of them is for a photo that was moved, renamed, or deleted."
+        );
+        assert_eq!(line(&lines, "not-connected"), None);
         assert_eq!(home.files(), before);
+    }
+
+    #[test]
+    fn counting_that_takes_too_long_gives_no_numbers() {
+        let home = Home::new();
+        let counted = Counted {
+            preview: None,
+            ..count(&home.path("Seura Photos"), LIMIT)
+        };
+        assert_eq!(line(&counted.lines(), "edit-files"), None);
+        // Nothing waits past the limit.
+        let begun = Instant::now();
+        count(&home.path("Seura Photos"), Duration::ZERO);
+        assert!(begun.elapsed() < LIMIT);
+    }
+
+    #[test]
+    fn sizes_read_as_the_ui_s_do_acc_6() {
+        assert_eq!(size(0, "."), "0 bytes");
+        assert_eq!(size(999, "."), "999 bytes");
+        assert_eq!(size(2_000, "."), "2 kB");
+        assert_eq!(size(1_234_000_000, "."), "1.2 GB");
+        assert_eq!(size(1_234_000_000, ","), "1,2 GB");
+        assert_eq!(size(345_600_000, "."), "346 MB");
+    }
+
+    #[test]
+    fn the_report_is_utf_16_with_one_line_for_each() {
+        let bytes = ini(&vec![("problem", "José:\r\nno".into())]);
+        let units: Vec<u16> = bytes
+            .chunks(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        assert_eq!(
+            String::from_utf16(&units).unwrap(),
+            "\u{feff}[seura]\r\nproblem=José:  no\r\nfinished=yes\r\n"
+        );
+    }
+
+    /// Always removed (decision 0013), and nothing else is.
+    #[test]
+    fn with_nothing_chosen_only_the_web_view_s_data_goes_cln_5() {
+        let home = Home::new();
+        let removed = home.remove(false, false, false);
+        assert!(removed.lines().is_empty());
+        assert!(home.trashed().is_empty());
+        let thumb = "Seura Photos/Seura Photos Cache/thumbs/ab/one.webp";
+        assert_eq!(
+            home.files(),
+            with(&[&EDIT_FILES[..], &OWN, &[thumb]].concat())
+        );
     }
 
     #[test]
@@ -417,11 +667,8 @@ mod tests {
         assert_eq!(removed.done.removed, 2);
         assert_eq!(home.trashed(), ["a.jpg.seura.json", "gone.jpg.seura.json"]);
         let mut left = OWN.to_vec();
-        let (thumb, web) = (
-            format!("{cache}/thumbs/ab/one.webp"),
-            format!("{cache}/WebView/EBWebView/Local State"),
-        );
-        left.extend([&*thumb, &*web]);
+        let thumb = format!("{cache}/thumbs/ab/one.webp");
+        left.push(&thumb);
         assert_eq!(home.files(), with(&left));
     }
 
@@ -429,7 +676,7 @@ mod tests {
     fn the_cache_alone_takes_the_web_view_s_data_too() {
         let home = Home::new();
         let removed = home.remove(false, true, false);
-        assert_eq!(removed.done.cache_problem, None);
+        assert!(removed.problems.is_empty());
         assert!(home.trashed().is_empty());
         assert_eq!(home.files(), with(&[&EDIT_FILES[..], &OWN].concat()));
         assert!(!home.path("Seura Photos/Seura Photos Cache").exists());
@@ -439,7 +686,7 @@ mod tests {
     fn seura_s_own_files_take_the_cache_and_leave_edit_files_cln_5() {
         let home = Home::new();
         let removed = home.remove(false, false, true);
-        assert!(removed.done.reset);
+        assert!(removed.problems.is_empty());
         assert_eq!(home.trashed(), ["Presets", "marks.json", "settings.json"]);
         assert_eq!(home.files(), with(&EDIT_FILES));
         assert!(!home.path("Seura Photos").exists());
@@ -453,24 +700,39 @@ mod tests {
         assert_eq!(home.files(), with(&["Seura Photos/notes.txt"]));
     }
 
+    /// The settings stay too, since they say where the edit files are, so
+    /// the user can keep Seura and try again (CLN-5).
     #[test]
     fn a_recycle_bin_that_refuses_keeps_everything() {
         let home = Home::new();
         let before = home.files();
-        let choices = CleanupChoices {
-            edit_files: true,
-            cache: true,
-            everything: true,
-        };
-        let removed = remove(&home.path("Seura Photos"), choices, &|_| {
-            Err(io::Error::other("no Recycle Bin"))
-        });
-        assert_eq!((removed.done.removed, removed.done.failed), (0, 2));
+        let refuse = |_: &[PathBuf]| Err(io::Error::other("no space."));
+        let seura = home.path("Seura Photos");
+        let removed = remove(&seura, choose(true, true, true), &refuse);
+        let lines = removed.lines();
         assert_eq!(
-            removed.done.reset_problem.as_deref(),
-            Some("no Recycle Bin")
+            line(&lines, "problem").unwrap(),
+            "2 edit files couldn't be moved to the Recycle Bin (no space)"
+        );
+        assert_eq!(
+            line(&lines, "failed").unwrap(),
+            "2 edit files couldn't be moved to the Recycle Bin."
         );
         assert_eq!(home.files(), before);
+
+        // The settings alone: the cache stays with them.
+        let removed = remove(&seura, choose(false, true, true), &refuse);
+        assert_eq!(removed.problems.len(), 1);
+        assert!(home.files().iter().any(|file| file.ends_with("one.webp")));
+
+        // Uninstalling all the same: what can go does.
+        let anyway = Chosen {
+            anyway: true,
+            ..choose(true, true, true)
+        };
+        let removed = remove(&seura, anyway, &refuse);
+        assert_eq!(removed.problems.len(), 2);
+        assert_eq!(home.files(), with(&[&EDIT_FILES[..], &OWN].concat()));
     }
 
     /// A drive that isn't connected keeps its edit files, and they're
@@ -487,9 +749,18 @@ mod tests {
         fs::rename(home.path("Photos"), home.path("Unplugged")).unwrap();
         home.settings(&root);
 
-        assert_eq!(count(&home.path("Seura Photos")).preview.not_connected, 1);
+        let lines = count(&home.path("Seura Photos"), LIMIT).lines();
+        assert_eq!(line(&lines, "edit-files").unwrap(), "0");
+        assert_eq!(line(&lines, "going"), None);
+        assert_eq!(
+            line(&lines, "not-connected").unwrap(),
+            "1 edit file is on a drive that isn't connected, so it'll be left."
+        );
         let removed = home.remove(true, false, false);
         assert_eq!((removed.done.removed, removed.done.not_connected), (0, 1));
+        // Not a failure.
+        assert!(removed.problems.is_empty());
+        assert_eq!(removed.lines().len(), 1);
         assert!(home.path("Unplugged/Trip/a.jpg.seura.json").is_file());
     }
 
@@ -498,10 +769,17 @@ mod tests {
     fn unreadable_settings_are_said() {
         let home = Home::new();
         home.write("Seura Photos/settings.json", b"oops");
-        assert!(count(&home.path("Seura Photos")).problem.is_some());
+        let begun = Instant::now();
+        let lines = count(&home.path("Seura Photos"), LIMIT).lines();
+        assert!(begun.elapsed() < LIMIT, "nothing to wait for");
+        assert_eq!(line(&lines, "edit-files"), None);
+        assert!(line(&lines, "cache-size").is_some());
         let removed = home.remove(true, false, false);
         assert_eq!(removed.done.removed, 0);
-        assert!(removed.problem.is_some());
+        assert_eq!(removed.problems.len(), 1);
+        assert!(home.path("Seura Photos/settings.json").is_file());
+        // With nothing chosen, there's nothing to say.
+        assert!(home.remove(false, false, false).problems.is_empty());
         assert!(home.path("Photos/Trip/a.jpg.seura.json").is_file());
     }
 
@@ -509,13 +787,10 @@ mod tests {
     fn a_seura_never_used_has_nothing_to_remove() {
         let folder = tempfile::tempdir().unwrap();
         let seura = folder.path().join("Seura Photos");
-        let choices = CleanupChoices {
-            edit_files: true,
-            cache: true,
-            everything: true,
-        };
-        let removed = remove(&seura, choices, &|_| panic!("nothing to move"));
-        assert_eq!(removed.done.cache_problem, None);
+        let removed = remove(&seura, choose(true, true, true), &|_| {
+            panic!("nothing to move")
+        });
+        assert!(removed.problems.is_empty());
         assert!(!seura.exists());
     }
 }

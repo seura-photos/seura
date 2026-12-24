@@ -17,10 +17,6 @@ pub fn pseudo() -> bool {
 /// Text as a translation might run: about 40% longer, and accented, so
 /// clipped or untranslated text stands out (ACC-7). Each vowel is doubled
 /// and common letters accented; the UI does the same (`ui/src/pseudo.ts`).
-#[cfg_attr(
-    not(any(target_os = "macos", test)),
-    expect(dead_code, reason = "only the macOS menu uses the core's text so far")
-)]
 pub fn pseudo_translate(text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 2);
     for c in text.chars() {
@@ -93,6 +89,37 @@ fn platform_region() -> Option<String> {
 fn platform_region() -> Option<String> {
     let locale = objc2_core_foundation::CFLocale::current()?;
     Some(locale.identifier()?.to_string())
+}
+
+/// What the region puts between a number's whole part and its decimals
+/// (ACC-6), for the numbers the core shows itself, on Windows.
+#[cfg(target_os = "windows")]
+pub fn decimal_separator() -> String {
+    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_SDECIMAL};
+    let mut text = [0u16; 8];
+    #[allow(
+        unsafe_code,
+        reason = "a Win32 call into a buffer whose size it's given"
+    )]
+    // No name: the user's own region.
+    let length = unsafe {
+        GetLocaleInfoEx(
+            windows::core::PCWSTR::null(),
+            LOCALE_SDECIMAL,
+            Some(&mut text),
+        )
+    };
+    if length > 1 {
+        String::from_utf16_lossy(&text[..length as usize - 1])
+    } else {
+        ".".into()
+    }
+}
+
+/// Only Windows' uninstaller needs it; the tests run everywhere.
+#[cfg(all(test, not(target_os = "windows")))]
+pub fn decimal_separator() -> String {
+    ".".into()
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]

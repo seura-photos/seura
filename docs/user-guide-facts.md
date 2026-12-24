@@ -425,7 +425,10 @@ Built in M7 slice 4 (#274). The wording may still change.
 
 - Today: Tauri's standard NSIS uninstaller removes the program from `%LOCALAPPDATA%\Seura Photos`. It offers a checkbox to delete `%APPDATA%\app.seuraphotos.desktop` and `%LOCALAPPDATA%\app.seuraphotos.desktop`, which are normally empty or absent. [decision 0013 "Removal"]
 - It doesn't remove the `Seura Photos` folder in the home folder (settings, presets, marks, cache, set-aside edit files), the edit files beside photos, or the GPU shader caches. These can be removed by hand: the `Seura Photos` folder and the cache are safe to delete; the edit files hold your edits, tags and ratings. [decision 0013; decision 0015; m7-plan slice 5 for what's planned]
-- Planned (M7), not in 0.5: the uninstaller offers Clean up's choices, defaulting to leaving edit files in place, removes the web view data in the cache, and removes Seura's `D3DSCache` folder if it can be identified. [CLN-5; m7-plan slice 5]
+- From the next build: the uninstaller's first page, "Uninstall Seura Photos", offers three checkboxes. "Edit files: your edits, tags, and ratings" and "Seura's settings, presets, and cache" are unticked at first; "The cache: thumbnails" is ticked, with its size. Ticking the settings ticks and locks the cache. The page says how many photos will lose edits, tags or ratings, how many edit files go, how many are for photos that are gone, and how many are left on a drive that isn't connected. Edit files and settings go to the Recycle Bin; the cache is deleted. [CLN-5; code: src-tauri/windows/uninstaller.nsh, src-tauri/src/uninstalling.rs]
+- From the next build, always removed without asking: the web view's data, Seura's Direct3D shader cache if it's recognized, and the installer's registry entries. A silent (`/S`) or passive (`/P`) uninstall removes only these and the program. [CLN-5; decision 0013]
+- From the next build, if what was chosen can't all be removed, the uninstaller says why and asks whether to uninstall anyway; No keeps Seura installed. If edit files were left, it says how many and why at the end. [CLN-5]
+- From the next build, installing over an existing Seura replaces it in place, without offering to uninstall it first. [CLN-5]
 
 ### Mac
 

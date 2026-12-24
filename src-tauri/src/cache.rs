@@ -182,15 +182,23 @@ pub fn remove_for_reset(seura: &Path, old: &Path) -> RemovedForReset {
 }
 
 /// Removes the cache in `old` with the app closed, for the uninstaller
-/// (CLN-5): Seura's entries, and the web view's folders, which nothing uses
-/// now: here, in the default place, and in `leftovers`, the caches moved
-/// away from. A web view folder goes only if it looks like one, or carries
-/// Seura's mark, since a folder the user chose may hold one of their own.
+/// (CLN-5), with the web view's data and the folder once it's empty.
 #[cfg(any(target_os = "windows", test))]
 pub fn remove_when_closed(seura: &Path, old: &Path, leftovers: &[PathBuf]) -> Result<(), String> {
-    let mut result = clear_library_entries(old);
+    let cleared = clear_library_entries(old).map_err(|error| error.to_string());
+    cleared.and(remove_web_views(seura, old, leftovers))
+}
+
+/// Removes the web view's folders with the app closed, for the uninstaller,
+/// which always does (decision 0013): in the cache, in the default place,
+/// and in `leftovers`, the caches moved away from. One goes only if it looks
+/// like the web view's, or carries Seura's mark, since a folder the user
+/// chose may hold one of their own.
+#[cfg(any(target_os = "windows", test))]
+pub fn remove_web_views(seura: &Path, cache: &Path, leftovers: &[PathBuf]) -> Result<(), String> {
+    let mut result = Ok(());
     let default = locations::default_cache(seura);
-    for cache in [old, default.as_path()]
+    for cache in [cache, default.as_path()]
         .into_iter()
         .chain(leftovers.iter().map(PathBuf::as_path))
     {
