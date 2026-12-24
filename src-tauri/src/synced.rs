@@ -24,6 +24,8 @@ pub enum Removal {
     Rating,
     /// A tag removed.
     Tag,
+    /// Clean up (CLN-2), which says itself what it removed.
+    CleanUp,
     /// Anything else: an edit reset, undo, redo, revert, or a paste.
     Other,
 }
@@ -46,7 +48,7 @@ impl Removal {
 pub struct DeletionExplained {
     pub service: String,
     pub removal: Removal,
-    /// The photos in that service's folders whose edit files went.
+    /// The edit files that went from that service's folders.
     pub count: u32,
 }
 

@@ -553,6 +553,8 @@ const JOIN_WITHIN_MS = 1500;
 /** The deletion explanation's words (FIL-1): what removed the edit files,
  * how many, and the service. */
 export function deletionText({ service, removal, count }: DeletionExplained): string {
+  // Clean up's own message comes first, and says what it removed.
+  if (removal === "cleanUp") return t("cleanup-synced", { service, count });
   return t("deletion-explained", { service, removal, count, system });
 }
 

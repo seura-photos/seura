@@ -1304,6 +1304,13 @@ cleanup-done =
                *[other] Moved { $count } edit files to the Recycle Bin.
             }
     }
+# Added once per cloud service, the first time edit files go from a folder it
+# syncs (FIL-1), as "deletion-explained" is after other changes.
+cleanup-synced =
+    { $count ->
+        [one] { $service } may say a file was deleted; your photos aren't affected.
+       *[other] { $service } may say files were deleted; your photos aren't affected.
+    }
 cleanup-nothing-removed = There was nothing to remove.
 cleanup-read-only =
     { $count ->

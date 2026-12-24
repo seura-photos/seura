@@ -720,7 +720,7 @@ export type Deleting = {
 export type DeletionExplained = {
 	service: string,
 	removal: Removal,
-	/**  The photos in that service's folders whose edit files went. */
+	/**  The edit files that went from that service's folders. */
 	count: number,
 };
 
@@ -1336,6 +1336,8 @@ export type Removal =
 "rating" | 
 /**  A tag removed. */
 "tag" | 
+/**  Clean up (CLN-2), which says itself what it removed. */
+"cleanUp" | 
 /**  Anything else: an edit reset, undo, redo, revert, or a paste. */
 "other";
 

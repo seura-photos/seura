@@ -182,7 +182,7 @@ pub fn run<R: Runtime>(
         // A cloud service may report these as deleted (FIL-1). After a
         // reset there's nowhere to remember that it was said.
         if !choices.everything {
-            trashed.explain(app, Removal::Other);
+            trashed.explain(app, Removal::CleanUp);
         }
     }
     if choices.everything {
