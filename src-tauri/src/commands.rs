@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use seura_library::{
     AddFolder, Change, EditFileState, Filter, FolderId, PhotoId, Problem, SIDEBAR_WIDTHS, Scope,
-    Sort, SortBy, THUMBNAIL_SIZES, is_placeholder,
+    Sort, SortBy, THUMBNAIL_SIZES, is_cloud_only, is_placeholder,
 };
 use specta::Type;
 use tauri::{AppHandle, Manager, State};
@@ -750,8 +750,9 @@ pub async fn photo_details(app: AppHandle, id: u32) -> Result<PhotoDetails, Stri
                 read_only: index
                     .folder(photo.folder)
                     .is_some_and(|folder| folder.read_only),
-                cloud_only: std::fs::metadata(&path)
-                    .map_or(photo.placeholder, |metadata| is_placeholder(&metadata)),
+                cloud_only: std::fs::metadata(&path).map_or(photo.placeholder, |metadata| {
+                    is_cloud_only(&path, &metadata)
+                }),
                 camera: None,
                 lens: None,
                 focal_length: None,
@@ -1634,7 +1635,7 @@ pub fn opening(library: State<'_, Library>, ids: Vec<u32>) -> Opening {
     let paths = photo_paths(&library, &ids);
     let cloud_only = paths
         .iter()
-        .filter(|path| std::fs::metadata(path).is_ok_and(|metadata| is_placeholder(&metadata)))
+        .filter(|path| std::fs::metadata(path).is_ok_and(|metadata| is_cloud_only(path, &metadata)))
         .count();
     Opening {
         count: paths.len() as u32,
@@ -1968,7 +1969,8 @@ pub enum ViewedPhoto {
 
 /// How long the Viewer waits for a cloud-only photo before saying it
 /// couldn't be downloaded. Neither system reports progress (LIB-9), so this
-/// is generous: about 1 Mbit/s for a 20 MB photo.
+/// is generous: about 1 Mbit/s for a 20 MB photo. With no connection at all,
+/// it's [`crate::downloads::OFFLINE_WAIT`].
 pub(crate) const DOWNLOAD_WAIT: Duration = Duration::from_secs(180);
 
 /// Shows photo `id` in the Viewer, decoded to fit an area of `width` ×
@@ -2007,14 +2009,16 @@ pub async fn view_photo(
                 let shown = handle
                     .state::<Viewer>()
                     .show(&photo, &neighbors, (width, height));
+                if shown.is_ok() {
+                    seura_library::mark_read(&photo.path);
+                }
                 handle
                     .state::<Library>()
                     .downloaded(&handle, PhotoId::new(id));
                 let _ = sender.send(shown);
             });
-            receiver
-                .recv_timeout(DOWNLOAD_WAIT)
-                .map_err(|_| "the download took too long".to_string())??
+            crate::downloads::wait_for(&receiver, || false)
+                .map_err(|_| "the photo couldn't be downloaded".to_string())??
         } else {
             app.state::<Viewer>()
                 .show(&photo, &neighbors, (width, height))?
@@ -2043,7 +2047,8 @@ fn viewable(app: &AppHandle, id: u32) -> Option<(Wanted, bool, u64)> {
         let photo = index.photo(PhotoId::new(id))?;
         (index.path(PhotoId::new(id))?, photo.placeholder, photo.size)
     };
-    let cloud_only = std::fs::metadata(&path).map_or(indexed, |metadata| is_placeholder(&metadata));
+    let cloud_only =
+        std::fs::metadata(&path).map_or(indexed, |metadata| is_cloud_only(&path, &metadata));
     Some((Wanted { id, path }, cloud_only, size))
 }
 
@@ -2125,8 +2130,14 @@ pub async fn open_photo(
                 .and_then(|photo| photo.dimensions)
         };
         let open = move |app: &AppHandle| {
-            app.state::<Editor>()
-                .open(wanted.id, wanted.path, (width, height), dimensions)
+            let path = wanted.path.clone();
+            let opened =
+                app.state::<Editor>()
+                    .open(wanted.id, wanted.path, (width, height), dimensions);
+            if opened.is_ok() {
+                seura_library::mark_read(&path);
+            }
+            opened
         };
         let opened = if cloud_only {
             // On a thread of its own, as in the Viewer, so a download that
@@ -2140,9 +2151,8 @@ pub async fn open_photo(
                     .downloaded(&handle, PhotoId::new(id));
                 let _ = sender.send(opened);
             });
-            receiver
-                .recv_timeout(DOWNLOAD_WAIT)
-                .map_err(|_| "the download took too long".to_string())??
+            crate::downloads::wait_for(&receiver, || false)
+                .map_err(|_| "the photo couldn't be downloaded".to_string())??
         } else {
             open(&app)?
         };

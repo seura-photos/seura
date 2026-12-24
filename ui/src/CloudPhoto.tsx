@@ -10,7 +10,7 @@ type Props = {
    * in the cloud, in a review that was asked not to download (REV-2). */
   state:
     | { kind: "downloading"; size: number }
-    | { kind: "downloadFailed" }
+    | { kind: "downloadFailed"; size: number }
     | { kind: "inCloud"; size: number };
   onTryAgain: () => void;
   /** Marked for deletion: dimmed, as a marked photo is (REV-4). */

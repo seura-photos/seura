@@ -120,7 +120,7 @@ type Status = { id: number } & (
       problem: string | null;
     }
   | { kind: "downloading"; size: number }
-  | { kind: "downloadFailed" }
+  | { kind: "downloadFailed"; size: number }
   | { kind: "failed"; reason: string }
 );
 
@@ -389,11 +389,12 @@ export function Editor({ id, forceWebgl2 }: Props) {
       let result = await ask(false);
       if (!live) return;
       if (result.status === "ok" && result.data.kind === "cloudOnly") {
-        setStatus({ id, kind: "downloading", size: result.data.size ?? 0 });
+        const size = result.data.size ?? 0;
+        setStatus({ id, kind: "downloading", size });
         result = await ask(true);
         if (!live) return;
         if (result.status === "error") {
-          setStatus({ id, kind: "downloadFailed" });
+          setStatus({ id, kind: "downloadFailed", size });
           return;
         }
       }
@@ -1322,7 +1323,13 @@ export function Editor({ id, forceWebgl2 }: Props) {
               <CloudPhoto
                 id={photo.id}
                 state={current}
-                onTryAgain={() => setAttempt((count) => count + 1)}
+                onTryAgain={() => {
+                  // At once, as in the Viewer: the answer can take a while.
+                  setStatus((now) =>
+                    now?.kind === "downloadFailed" ? { ...now, kind: "downloading" } : now,
+                  );
+                  setAttempt((count) => count + 1);
+                }}
               />
             )}
             {message !== null && (

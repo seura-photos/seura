@@ -238,6 +238,25 @@ describe("Viewer (BRW-5)", () => {
     await waitFor(() => expect(mocks.backend.draw).toHaveBeenCalledWith({ exposureEv: 0.5 }));
   });
 
+  it("says it's downloading as soon as Try again is pressed (#162)", async () => {
+    let answer: (value: unknown) => void = () => {};
+    let tried = false;
+    mocks.viewPhoto.mockImplementation((_id, _neighbors, _w, _h, download: boolean) => {
+      if (download) return Promise.resolve({ status: "error", error: "offline" });
+      // The second time, the read that failed is still finishing.
+      if (tried) return new Promise((resolve) => (answer = resolve));
+      return Promise.resolve({ status: "ok", data: { kind: "cloudOnly", size: 9_400_000 } });
+    });
+    show(1);
+    const again = await screen.findByRole("button", { name: "Try again" });
+    tried = true;
+    fireEvent.click(again);
+    expect(screen.getByText("Downloading 9.4 MB from the cloud…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    answer({ status: "ok", data: mocks.viewed });
+    await waitFor(() => expect(mocks.backend.draw).toHaveBeenCalledWith({ exposureEv: 0.5 }));
+  });
+
   it("moves on from a download without waiting for it (LIB-9)", async () => {
     mocks.viewPhoto.mockImplementation((id: number, _neighbors, _w, _h, download: boolean) =>
       id === 1

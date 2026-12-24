@@ -130,6 +130,7 @@ pub fn sync_service(path: &Path) -> Option<String> {
 
 /// Windows: any folder inside a Cloud Files sync root, which OneDrive,
 /// iCloud for Windows, Dropbox, and Box all register, names its provider.
+/// Google Drive registers none, and is known by its drive (#162).
 #[cfg(target_os = "windows")]
 fn platform_service(path: &Path) -> Option<String> {
     use windows::Win32::Storage::CloudFilters::{
@@ -137,6 +138,9 @@ fn platform_service(path: &Path) -> Option<String> {
     };
     use windows::core::HSTRING;
 
+    if seura_library::is_streamed(path) {
+        return Some("Google Drive".into());
+    }
     let mut info = CF_SYNC_ROOT_PROVIDER_INFO::default();
     #[allow(
         unsafe_code,

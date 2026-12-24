@@ -276,6 +276,8 @@ Wording and structure are the design session's. Things not built yet are collect
 ### What downloads a photo, and what doesn't
 
 - Adding, scanning and browsing a synced folder never downloads cloud-only photos: Seura reads only the file's details, and the thumbnail comes from the system (Explorer or Quick Look) or shows "In the cloud". [LIB-9; docs/research/cloud-photo-sources.md]
+- Google Drive on Windows doesn't tell apps which photos are on the computer, so Seura treats every photo there as in the cloud until you open it. Most show "In the cloud" instead of a thumbnail, unless Windows already has one, for example because File Explorer has shown it. Once you've opened a photo, Seura makes its thumbnail and keeps it. The cloud badge goes away until Seura is restarted. Folders that Drive mirrors to the computer are ordinary folders and aren't affected. [LIB-9; journal 2026-12-24-cloud-services; code: platform.rs `is_cloud_only`]
+- Google Drive on the Mac gives small square thumbnails for photos in the cloud, with the sides cut off. Seura's own replaces it once the photo is downloaded. [journal 2026-12-24-cloud-services]
 - A cloud-only photo is downloaded, one at a time, only when you open it in the Viewer or Editor, Enhance it, open it in the default app, or export it, or in a review when you choose "Download as I go". [LIB-9; BRW-10; REV-3; en.ftl `photo-open-cloud`]
 - Never downloading: rotating, rating, tagging, pasting edits, applying presets, marking, and Delete outside a review. Rotation and other edits show on the thumbnail anyway. [LIB-9; journal 2026-11-02-cloud-thumbnail-edits; journal 2026-11-05-copy-paste-edits]
 - The Viewer's look-ahead skips cloud-only photos, so browsing never downloads a photo you haven't opened. [LIB-9]
@@ -287,7 +289,7 @@ Wording and structure are the design session's. Things not built yet are collect
 - A cloud-only photo has a small cloud badge in the grid (it moves below the hover buttons while hovered). The badge goes away by itself once the photo is downloaded. [LIB-9; journal 2026-11-02-cloud-badge-slice]
 - While one downloads: its thumbnail enlarged and blurred, with "Downloading 9.4 MB from the cloud…". There's no progress bar, because neither system tells an app how far a download has got. [LIB-9; en.ftl `viewer-downloading`]
 - You can move on or leave at any time; that's how a download is abandoned. Seura stops waiting, but the download may still finish and leave the photo on the computer. [LIB-9; journal 2026-11-02-download-stop]
-- A failed download says "This photo is in the cloud, and it couldn't be downloaded. Check your connection." with Try again. [LIB-9; en.ftl `viewer-download-failed`]
+- A failed download says "This photo is in the cloud, and it couldn't be downloaded. Check your connection." with Try again. A slow download is given three minutes. On the Mac with no connection at all, Seura says so after about five seconds; on Windows, the service usually fails at once. [LIB-9; en.ftl `viewer-download-failed`; code: src-tauri/src/downloads.rs]
 - Enhance on a selection that includes cloud-only photos asks once: "3 of these photos are in the cloud (24 MB). Download them to enhance them?" with Download and enhance, "Enhance only the 2 on this computer", and Cancel. A single cloud-only photo downloads without asking, as opening it does. While a batch downloads, "Downloading 2 of 5…" with Stop. [BRW-10; en.ftl `enhance-*`]
 - Export's dialog says "3 of these photos are in the cloud (24 MB) and will be downloaded."; Export is the confirmation. [EXP-1; en.ftl `export-cloud`]
 
@@ -307,13 +309,18 @@ Wording and structure are the design session's. Things not built yet are collect
 
 - Windows: a downloaded photo in a OneDrive or Dropbox folder goes to the Recycle Bin and leaves the service on all devices; cloud-only ones are left as they are (measured on OneDrive: Windows would send them only to the service's online recycle bin, silently). [BRW-9; spec decisions log "Deleting cloud-only photos"]
 - Mac: photos in OneDrive, Google Drive and Dropbox folders can't be deleted from Seura (#112). macOS refused every way of moving a synced OneDrive file to the Trash, from Seura and from other tools; a real Apple certificate didn't help. It will be retested with Developer ID signing in M7, and if it still fails this stays. [#112 comments; m7-plan slice 1]
-- Google Drive on Windows: deleting a streamed photo put it in the Recycle Bin, restorable from there. [journal 2026-11-06-google-drive-streaming]
+- Google Drive on Windows: deleting a streamed photo put it in the Recycle Bin, restorable from there. This includes photos that are only in the cloud, and the confirmation names Google Drive. [journal 2026-11-06-google-drive-streaming; journal 2026-12-24-cloud-services]
+
+### Services that haven't been tested
+
+- **What to tell users (Nevada, 2026-12-24):** Seura has been tested with OneDrive, Google Drive and Dropbox. Other services may behave differently, and Seura can't promise that browsing won't download photos from them. Seura relies on the service marking which files are only in the cloud. Where a service doesn't, Seura sees ordinary files and reads them for their thumbnails, which downloads them, as happened with Google Drive on Windows. A small folder is a safe way to try another service first. [Nevada; journal 2026-12-24-cloud-services]
+- Services can also change how they work at any time, so this is what was seen with the versions tested. [Claude Code]
 
 ### Each service
 
 - **OneDrive.** The service Seura was built and tested against, on both systems: cloud-only detection, badges, downloads, Stop, Review's question, the deletion notice, and offline behavior. Windows: works throughout. Mac: works, except Delete (#112); OneDrive on the Mac shows its own "deleted" notice when an edit file goes to the Trash. [#162 body; journals 2026-11-02, 2026-11-05-deletion-notice, 2026-11-09-review-cloud-*; research doc "Checked on Nevada's PC"]
-- **Dropbox.** Windows: tested by Nevada with 0.4: the cloud badge, opening and downloading, and the deletion explanation naming Dropbox all work, since Dropbox uses Windows' Cloud Files system as OneDrive does. Scanning a cloud-only folder, Delete and offline aren't tested yet. Mac: not tested; Delete is refused as for OneDrive. [#162 comment 2026-11-06; journal 2026-11-06-google-drive-streaming; code: platform.rs]
-- **Google Drive.** Windows: Drive for desktop "streams" files through its own drive (usually `G:`), and Seura can't tell they're in the cloud: no badge, a streamed photo opens straight away, and Seura's question before downloading can't apply. A first scan likely downloads every photo for its thumbnail (Claude Code's reading, not checked). Treating the whole Drive as cloud-only is planned in M7, not in 0.5 (#162). Mac: not tested; detection should work as for OneDrive (the dataless flag), and Delete is refused. [#162; journal 2026-11-06-google-drive-streaming; m7-plan slice 7; research doc]
+- **Dropbox.** Works on both systems as OneDrive does: detection, badges, opening, thumbnails without a download, and the deletion explanation naming Dropbox. Windows: Delete leaves cloud-only photos and says why. Offline, Dropbox still opened photos it marked as in the cloud; where it had them from isn't known, so users shouldn't count on it. Mac: Delete is refused (#112). [#162; journal 2026-12-24-cloud-services]
+- **Google Drive.** Windows: every photo counts as in the cloud until it is opened, most without a thumbnail (see "What downloads a photo"). Opening, rating and Delete work. Offline, opening a photo says at once that it couldn't be downloaded, and rating and Delete still work. In 0.5, Seura can't tell, and downloads every photo in the folder for its thumbnail (measured). Mac: detected per photo as for OneDrive; Delete is refused (#112). [#162; journal 2026-12-24-cloud-services]
 - **iCloud Drive.** Expected to work on both systems by the same file flags, but not tested with Seura. On the Mac its photos are not refused the Trash (it isn't under `~/Library/CloudStorage`). [research doc matrix; code: platform.rs, synced.rs; journal 2026-10-29-mac-cloud-delete]
 - **iCloud Photos.** Windows: iCloud for Windows shows iCloud Photos in File Explorer, likely detected the same way, not verified. Mac: not a folder; the photos live inside the Photos app's library, which Seura doesn't read. Not supported in v1; export from Photos, or use a folder-based service. [research doc; spec decisions log "iCloud Photos on a Mac"]
 - **Google Photos.** No desktop sync at all, and Drive for desktop no longer connects to it. Photos reach a computer only by downloading from photos.google.com or Google Takeout. The practical advice is a camera backup to OneDrive or Dropbox on the phone. [research doc "Two gaps"]
@@ -324,12 +331,12 @@ Wording and structure are the design session's. Things not built yet are collect
 | | Windows | Mac |
 | --- | --- | --- |
 | OneDrive | Tested throughout | Tested; Delete refused (#112) |
-| Dropbox | Badge, opening, deletion notice tested; scan, Delete, offline not | Not tested |
-| Google Drive | Opening, edit, Delete tested; not detected as cloud | Not tested |
+| Dropbox | Tested, offline included | Tested; Delete refused (#112) |
+| Google Drive | Tested, offline included | Tested; Delete refused (#112) |
 | iCloud Drive | Not tested | Not tested |
 | iCloud Photos | Not tested (iCloud for Windows) | Not supported |
 
-[#162; journals cited above; m7-plan slice 7 will fill in the rest]
+[#162; journals cited above]
 
 ## Problems with files
 

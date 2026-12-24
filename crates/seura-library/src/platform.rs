@@ -3,9 +3,12 @@
 //! only in OneDrive or iCloud until something reads them. Also whether a
 //! folder is read-only (TAG-7).
 
+use std::collections::HashMap;
 use std::fs::Metadata;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
+use std::time::SystemTime;
 
 /// Folders the system owns, skipped even when they aren't marked hidden.
 const SYSTEM_FOLDERS: [&str; 9] = [
@@ -30,10 +33,67 @@ pub(crate) fn is_skipped(name: &str, metadata: &Metadata) -> bool {
         || flags::hidden_or_system(metadata)
 }
 
-/// A file whose contents are in the cloud, not on disk. Reading even its
-/// first bytes would download it, so the scanner trusts its extension.
+/// A file the system marks as having its contents in the cloud, not on disk.
+/// Google Drive on Windows marks nothing: to know whether reading a file may
+/// download it, ask [`is_cloud_only`]. This alone is for Delete and Clean up,
+/// since Windows moves Drive's streamed files to the Recycle Bin (#162).
 pub fn is_placeholder(metadata: &Metadata) -> bool {
     flags::placeholder(metadata)
+}
+
+/// Whether reading the file may download it (LIB-9): the system marks it as
+/// in the cloud, or it's on Google Drive's streaming drive, which doesn't
+/// say which files are here, and Seura hasn't read it since it started.
+/// Reading even its first bytes would download it, so the scanner trusts its
+/// extension.
+pub fn is_cloud_only(path: &Path, metadata: &Metadata) -> bool {
+    is_placeholder(metadata) || (is_streamed(path) && !READ.has(path, metadata))
+}
+
+/// As [`is_cloud_only`], for a file in a folder known to be on a streaming
+/// drive or not, so a scan asks once per folder.
+pub(crate) fn is_cloud_only_in(streamed: bool, path: &Path, metadata: &Metadata) -> bool {
+    is_placeholder(metadata) || (streamed && !READ.has(path, metadata))
+}
+
+/// Notes that the whole file has just been read, so a streaming drive has it
+/// on the computer. Forgotten when Seura closes: the drive may let go of it
+/// at any time, without saying so.
+pub fn mark_read(path: &Path) {
+    if is_streamed(path)
+        && let Ok(metadata) = std::fs::metadata(path)
+    {
+        READ.add(path, &metadata);
+    }
+}
+
+/// The streamed files read since Seura started, each with the size and time
+/// it had: one changed since, perhaps on another computer, is in the cloud.
+static READ: LazyLock<ReadFiles> = LazyLock::new(ReadFiles::default);
+
+#[derive(Default)]
+struct ReadFiles(Mutex<HashMap<PathBuf, (u64, Option<SystemTime>)>>);
+
+impl ReadFiles {
+    fn add(&self, path: &Path, metadata: &Metadata) {
+        self.0.lock().expect("read files lock").insert(
+            path.to_path_buf(),
+            (metadata.len(), metadata.modified().ok()),
+        );
+    }
+
+    fn has(&self, path: &Path, metadata: &Metadata) -> bool {
+        self.0.lock().expect("read files lock").get(path)
+            == Some(&(metadata.len(), metadata.modified().ok()))
+    }
+}
+
+/// Whether the path is on Google Drive's streaming drive on Windows. Drive
+/// has a file system of its own, with nothing on a file to say whether it's
+/// on the computer (#162). Always false on the Mac, where Drive's files are
+/// marked as every service's are.
+pub fn is_streamed(path: &Path) -> bool {
+    drive::is_streamed(path)
 }
 
 #[cfg(target_os = "windows")]
@@ -201,25 +261,66 @@ mod drive {
 
     use std::path::Path;
 
-    use windows::Win32::Storage::FileSystem::{GetDriveTypeW, GetVolumePathNameW};
+    use windows::Win32::Storage::FileSystem::{
+        GetDriveTypeW, GetVolumeInformationW, GetVolumePathNameW,
+    };
     use windows::core::HSTRING;
 
     /// `DRIVE_FIXED`: a hard disk or SSD, inside or attached.
     const FIXED: u32 = 3;
 
+    /// `FILE_SUPPORTS_REMOTE_STORAGE`: files may be kept somewhere else.
+    const REMOTE_STORAGE: u32 = 0x100;
+
     pub fn has_trash(path: &Path) -> bool {
-        // The folder a drive is mounted on, such as `D:\`, `\\server\share\`,
-        // or a folder another drive is mounted in.
+        // SAFETY: `root` is a NUL-terminated wide string.
+        root(path).is_some_and(|root| unsafe { GetDriveTypeW(&root) == FIXED })
+    }
+
+    /// Asks the volume: Drive for desktop's settings name its drive letter
+    /// only inside an undocumented binary value.
+    pub fn is_streamed(path: &Path) -> bool {
+        let Some(root) = root(path) else {
+            return false;
+        };
+        let (mut label, mut system) = ([0u16; 261], [0u16; 261]);
+        let mut flags = 0;
+        // SAFETY: `root` is a NUL-terminated wide string, and each buffer is
+        // writable for its whole length.
+        let asked = unsafe {
+            GetVolumeInformationW(
+                &root,
+                Some(&mut label),
+                None,
+                None,
+                Some(&mut flags),
+                Some(&mut system),
+            )
+        };
+        asked.is_ok() && is_google_drive(&text(&label), &text(&system), flags)
+    }
+
+    /// Drive names its volume "Google Drive" and calls it FAT32, with a flag
+    /// for remote storage that a real FAT32 drive never has. The label alone
+    /// isn't enough: anyone can give a USB stick that name.
+    pub(super) fn is_google_drive(label: &str, system: &str, flags: u32) -> bool {
+        label.starts_with("Google Drive") && system == "FAT32" && flags & REMOTE_STORAGE != 0
+    }
+
+    /// The folder a drive is mounted on, such as `D:\`, `\\server\share\`,
+    /// or a folder another drive is mounted in.
+    fn root(path: &Path) -> Option<HSTRING> {
         let mut root = [0u16; 1024];
         // SAFETY: the path is a NUL-terminated wide string, and `root` is
         // writable for its whole length, which the call is given.
-        if unsafe { GetVolumePathNameW(&HSTRING::from(path), &mut root) }.is_err() {
-            return false;
-        }
+        unsafe { GetVolumePathNameW(&HSTRING::from(path), &mut root) }.ok()?;
         let end = root.iter().position(|&c| c == 0).unwrap_or(root.len());
-        let root = HSTRING::from_wide(&root[..end]);
-        // SAFETY: `root` is a NUL-terminated wide string.
-        unsafe { GetDriveTypeW(&root) == FIXED }
+        Some(HSTRING::from_wide(&root[..end]))
+    }
+
+    fn text(buffer: &[u16]) -> String {
+        let end = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        String::from_utf16_lossy(&buffer[..end])
     }
 }
 
@@ -232,6 +333,10 @@ mod drive {
     pub fn has_trash(_path: &Path) -> bool {
         true
     }
+
+    pub fn is_streamed(_path: &Path) -> bool {
+        false
+    }
 }
 
 #[cfg(test)]
@@ -241,6 +346,38 @@ mod tests {
     #[test]
     fn a_fixed_drive_has_a_recycle_bin_or_trash() {
         assert!(has_trash(&std::env::temp_dir()));
+    }
+
+    #[test]
+    fn an_ordinary_folder_isn_t_streamed_lib_9() {
+        let folder = tempfile::tempdir().unwrap();
+        let photo = folder.path().join("a.jpg");
+        std::fs::write(&photo, b"abc").unwrap();
+        assert!(!is_streamed(&photo));
+        assert!(!is_cloud_only(&photo, &photo.metadata().unwrap()));
+    }
+
+    #[test]
+    fn a_streamed_photo_is_in_the_cloud_until_read_and_again_once_changed_lib_9() {
+        let folder = tempfile::tempdir().unwrap();
+        let photo = folder.path().join("a.jpg");
+        std::fs::write(&photo, b"abc").unwrap();
+        let cloud = || is_cloud_only_in(true, &photo, &photo.metadata().unwrap());
+        assert!(cloud());
+        READ.add(&photo, &photo.metadata().unwrap());
+        assert!(!cloud());
+        std::fs::write(&photo, b"changed").unwrap();
+        assert!(cloud());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn google_drive_is_known_by_its_volume_not_its_name_alone() {
+        use drive::is_google_drive;
+        assert!(is_google_drive("Google Drive", "FAT32", 0x106));
+        // A USB stick someone named so, and a disk that isn't Drive's.
+        assert!(!is_google_drive("Google Drive", "FAT32", 0x6));
+        assert!(!is_google_drive("Storage", "NTFS", 0x03E7_2EFF));
     }
 
     #[cfg(target_os = "windows")]

@@ -43,7 +43,9 @@ pub use index::{
 pub use marks::{MARKS_FILE, Marks};
 pub use new_photos::{NewPhotos, Settled};
 pub use notices::FileNotices;
-pub use platform::{has_trash, is_placeholder, trash_refused};
+pub use platform::{
+    has_trash, is_cloud_only, is_placeholder, is_streamed, mark_read, trash_refused,
+};
 pub use scan::ScanReport;
 pub use settings::{
     DEFAULT_THUMBNAIL_SIZE, ExportFileFormat, ExportSettings, SETTINGS_FILE, SIDEBAR_WIDTHS,

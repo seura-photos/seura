@@ -243,10 +243,12 @@ impl Index {
             .read()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .path(id);
-        let Some(metadata) = path.and_then(|path| std::fs::metadata(path).ok()) else {
+        let Some(placeholder) = path.and_then(|path| {
+            let metadata = std::fs::metadata(&path).ok()?;
+            Some(crate::platform::is_cloud_only(&path, &metadata))
+        }) else {
             return false;
         };
-        let placeholder = crate::platform::is_placeholder(&metadata);
         let mut index = index
             .write()
             .unwrap_or_else(|poisoned| poisoned.into_inner());

@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -13,6 +13,14 @@ use crate::commands::DOWNLOAD_WAIT;
 
 /// How often a wait looks for Stop.
 const POLL: Duration = Duration::from_millis(100);
+
+/// How long a download is waited for while the computer has no connection.
+/// Not refused at once: a service may have the photo here all the same, as
+/// Dropbox had on Windows, and a connection can drop for a moment (#162).
+pub(crate) const OFFLINE_WAIT: Duration = Duration::from_secs(5);
+
+/// How often a wait asks whether there's a connection.
+const ONLINE_POLL: Duration = Duration::from_secs(1);
 
 /// How waiting for a download ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,11 +102,11 @@ impl Downloads {
 pub fn download(path: PathBuf, stopped: impl Fn() -> bool) -> Downloaded {
     wait(
         move || {
-            std::io::copy(&mut std::fs::File::open(path)?, &mut std::io::sink())?;
+            std::io::copy(&mut std::fs::File::open(&path)?, &mut std::io::sink())?;
+            seura_library::mark_read(&path);
             Ok(())
         },
         stopped,
-        DOWNLOAD_WAIT,
     )
 }
 
@@ -107,24 +115,69 @@ pub fn download(path: PathBuf, stopped: impl Fn() -> bool) -> Downloaded {
 fn wait(
     read: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     stopped: impl Fn() -> bool,
-    longest: Duration,
 ) -> Downloaded {
     let (sender, receiver) = mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(read());
     });
-    let deadline = Instant::now() + longest;
+    match wait_for(&receiver, stopped) {
+        Ok(Ok(())) => Downloaded::Yes,
+        Ok(Err(_)) | Err(GaveUp::Failed) => Downloaded::Failed,
+        Err(GaveUp::Stopped) => Downloaded::Stopped,
+    }
+}
+
+/// Why a wait ended without an answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GaveUp {
+    /// It took too long, or the thread reading it is gone.
+    Failed,
+    Stopped,
+}
+
+/// Waits for a thread reading a cloud-only photo, for at most
+/// [`DOWNLOAD_WAIT`], or [`OFFLINE_WAIT`] with no connection.
+pub(crate) fn wait_for<T>(receiver: &Receiver<T>, stopped: impl Fn() -> bool) -> Result<T, GaveUp> {
+    wait_within(
+        receiver,
+        stopped,
+        crate::online::is_online,
+        DOWNLOAD_WAIT,
+        OFFLINE_WAIT,
+    )
+}
+
+fn wait_within<T>(
+    receiver: &Receiver<T>,
+    stopped: impl Fn() -> bool,
+    online: impl Fn() -> bool,
+    longest: Duration,
+    longest_offline: Duration,
+) -> Result<T, GaveUp> {
+    let started = Instant::now();
+    let mut asked: Option<Instant> = None;
+    let mut offline_since: Option<Instant> = None;
     loop {
         if stopped() {
-            return Downloaded::Stopped;
+            return Err(GaveUp::Stopped);
         }
         match receiver.recv_timeout(POLL) {
-            Ok(Ok(())) => return Downloaded::Yes,
-            Ok(Err(_)) | Err(RecvTimeoutError::Disconnected) => return Downloaded::Failed,
-            Err(RecvTimeoutError::Timeout) if Instant::now() >= deadline => {
-                return Downloaded::Failed;
-            }
+            Ok(answer) => return Ok(answer),
+            Err(RecvTimeoutError::Disconnected) => return Err(GaveUp::Failed),
             Err(RecvTimeoutError::Timeout) => {}
+        }
+        if asked.is_none_or(|asked| asked.elapsed() >= ONLINE_POLL) {
+            asked = Some(Instant::now());
+            offline_since = if online() {
+                None
+            } else {
+                offline_since.or(asked)
+            };
+        }
+        if started.elapsed() >= longest
+            || offline_since.is_some_and(|since| since.elapsed() >= longest_offline)
+        {
+            return Err(GaveUp::Failed);
         }
     }
 }
@@ -166,20 +219,40 @@ mod tests {
 
     #[test]
     fn a_read_that_finishes_is_downloaded_and_one_that_fails_is_not() {
-        assert_eq!(wait(|| Ok(()), || false, LONG), Downloaded::Yes);
+        assert_eq!(wait(|| Ok(()), || false), Downloaded::Yes);
         let offline = || Err(std::io::Error::other("offline"));
-        assert_eq!(wait(offline, || false, LONG), Downloaded::Failed);
+        assert_eq!(wait(offline, || false), Downloaded::Failed);
     }
 
     #[test]
     fn a_download_is_waited_for_only_so_long() {
         let short = Duration::from_millis(10);
-        assert_eq!(wait(endless, || false, short), Downloaded::Failed);
+        let (_reading, receiver) = mpsc::channel::<()>();
+        let ended = wait_within(&receiver, || false, || true, short, LONG);
+        assert_eq!(ended, Err(GaveUp::Failed));
+    }
+
+    /// On the Mac, a read waits for the connection instead of failing (#162).
+    #[test]
+    fn without_a_connection_the_wait_is_short() {
+        let short = Duration::from_millis(10);
+        let (_reading, receiver) = mpsc::channel::<()>();
+        let ended = wait_within(&receiver, || false, || false, LONG, short);
+        assert_eq!(ended, Err(GaveUp::Failed));
+    }
+
+    /// Dropbox showed photos on a computer that was offline (#162).
+    #[test]
+    fn a_photo_that_arrives_without_a_connection_is_shown() {
+        let (sender, receiver) = mpsc::channel();
+        sender.send(7).unwrap();
+        let ended = wait_within(&receiver, || false, || false, LONG, LONG);
+        assert_eq!(ended, Ok(7));
     }
 
     #[test]
     fn stop_ends_the_wait_for_the_photo_in_progress() {
-        assert_eq!(wait(endless, || true, LONG), Downloaded::Stopped);
+        assert_eq!(wait(endless, || true), Downloaded::Stopped);
     }
 
     #[test]

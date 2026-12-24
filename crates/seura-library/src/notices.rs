@@ -8,7 +8,7 @@ use seura_edit::{EditFile, edit_file_path};
 
 use crate::fingerprint::to_hex;
 use crate::index::{EditFileState, Index, PhotoId};
-use crate::platform::is_placeholder;
+use crate::platform::is_cloud_only;
 
 /// What to tell the user about one photo's files.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -47,7 +47,8 @@ impl Index {
             .count();
         // Only edits depend on the pixels: tags and a rating still apply.
         let recorded = file.document.photo().and_then(|photo| photo.sha256);
-        let cloud_only = std::fs::metadata(&path).is_ok_and(|metadata| is_placeholder(&metadata));
+        let cloud_only =
+            std::fs::metadata(&path).is_ok_and(|metadata| is_cloud_only(&path, &metadata));
         let original_changed = match recorded {
             Some(recorded) if !operations.is_empty() && !cloud_only => {
                 Index::fingerprint_shared(index, id)
