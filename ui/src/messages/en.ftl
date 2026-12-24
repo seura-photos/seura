@@ -834,6 +834,9 @@ review-rating =
 
 ## The Editor (EDT-*)
 
+# What a screen reader says as the Editor opens.
+editor-view = Editor, { $name }
+
 editor-saved-automatically = Edits saved automatically
 editor-not-saved = Edits can't be saved
 editor-preview = { $name }, edited
@@ -1054,6 +1057,8 @@ quick-rotate-right-key = Rotate right (])
 quick-enhance-key = Enhance (A)
 editor-crop = Crop and straighten
 crop-title = Crop and straighten
+# What a screen reader says as crop mode opens.
+crop-view = Crop and straighten, { $name }
 crop-hint = Enter to apply · Esc to cancel
 crop-aspect-ratio = Aspect ratio
 crop-original = Original
@@ -1079,6 +1084,8 @@ crop-size = { $ratio } · { $width } × { $height }
 editor-red-eye = Red-eye
 editor-fix-red-eye = Fix red-eye…
 red-eye-title = Fix red-eye
+# What a screen reader says as red-eye mode opens.
+red-eye-view = Fix red-eye, { $name }
 red-eye-hint = Enter to apply · Esc to cancel
 red-eye-instruction = Click each red eye, or drag across it. Drag a circle to move it.
 red-eye-full = That's the most corrections a photo can have. Remove one to add another.

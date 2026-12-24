@@ -259,11 +259,6 @@ export function Editor({ id, forceWebgl2 }: Props) {
     if (!photo) closeEditor();
   }, [photo, closeEditor]);
 
-  // Focus moves into the Editor, for its keys: the Library behind it is inert.
-  useEffect(() => {
-    root.current?.focus();
-  }, []);
-
   // Two renderers for the Editor's life, as in the Viewer: the photo, and
   // the sharp part over it while zoomed in.
   useEffect(() => {
@@ -453,6 +448,17 @@ export function Editor({ id, forceWebgl2 }: Props) {
   const croppingNow = cropping?.id === id ? cropping : null;
   const cropAngle = croppingNow?.now.angle ?? null;
   const redEyeNow = redEye?.id === id ? redEye : null;
+
+  // The view itself takes the focus as the Editor opens, and as Crop or
+  // Red-eye does or closes (visual design, "Focus ring"): the button that
+  // was clicked is gone, and so would the focus be. Taken away first, since a
+  // screen reader says which view it is only when the focus arrives.
+  const view = redEyeNow ? "redEye" : croppingNow ? "crop" : "editor";
+  useEffect(() => {
+    root.current?.blur();
+    root.current?.focus();
+  }, [view]);
+
   const redEyeCircles = redEyeNow?.now ?? null;
   // A preset hovered or focused shows on the photo, saving nothing (PRE-4).
   const previewSettings = previewing?.id === id ? previewing.settings : null;
@@ -1168,7 +1174,16 @@ export function Editor({ id, forceWebgl2 }: Props) {
     );
 
   return (
-    <div ref={root} className="editor" tabIndex={-1} aria-label={photo.name}>
+    <div
+      ref={root}
+      className="editor"
+      role="region"
+      tabIndex={-1}
+      aria-label={t(
+        view === "redEye" ? "red-eye-view" : view === "crop" ? "crop-view" : "editor-view",
+        { name: photo.name },
+      )}
+    >
       {redEyeNow ? (
         <header className="editor-bar crop-bar">
           <span className="editor-name">{t("red-eye-title")}</span>
