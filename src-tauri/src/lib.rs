@@ -7,6 +7,7 @@
 
 mod about;
 mod cache;
+mod cleanup;
 mod commands;
 mod downloads;
 mod editor;
@@ -121,6 +122,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::open_seura_folder,
             commands::move_cache,
             commands::clear_cache,
+            commands::cleanup_preview,
+            commands::clean_up,
+            commands::library_showing,
             commands::check_render,
             commands::finish_render_check,
             commands::finish_quit,

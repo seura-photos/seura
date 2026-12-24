@@ -11,11 +11,13 @@ type MenuProps = {
   onExpand: (() => void) | null;
   /** Remove from library…, for a library folder (LIB-5). */
   onRemove: (() => void) | null;
+  /** Clean up…, starting with this folder (CLN-1). */
+  onCleanUp: () => void;
   onClose: () => void;
 };
 
 /** The menu for a folder, opened by right-click or the context-menu key. */
-export function FolderMenu({ x, y, onExpand, onRemove, onClose }: MenuProps) {
+export function FolderMenu({ x, y, onExpand, onRemove, onCleanUp, onClose }: MenuProps) {
   return (
     <Menu x={x} y={y} onClose={onClose}>
       {onExpand && (
@@ -23,6 +25,9 @@ export function FolderMenu({ x, y, onExpand, onRemove, onClose }: MenuProps) {
           {t("tree-expand-beneath")}
         </button>
       )}
+      <button type="button" role="menuitem" className="menu-item" onClick={onCleanUp}>
+        {t("more-clean-up")}
+      </button>
       {onRemove && (
         <button type="button" role="menuitem" className="menu-item" onClick={onRemove}>
           {t("library-remove-folder")}

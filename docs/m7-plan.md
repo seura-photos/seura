@@ -86,7 +86,7 @@ The order puts what depends on Nevada's purchases and on design answers early, s
 
 - **Where:** a dialog from File → Clean up… on macOS, ⋯ → Clean up… on Windows, and a folder's right-click menu, which opens it with that folder chosen (user flows, flow 10; wireframes §10).
 - **Scope** (CLN-1): This folder, with Include subfolders; The whole library; or Only edit files whose photos are gone.
-- **What** (CLN-2): checkboxes, none checked at first: Edit files; The cache; Everything, a full reset that adds settings and presets. Choices that don't apply to the scope are disabled.
+- **What** (CLN-2): checkboxes, none checked at first: Edit files; The cache; Reset Seura, a full reset that adds settings and presets. Choices that don't apply to the scope are disabled.
 - **Preview** (CLN-3): updating as the choices change. It leads with how many photos will lose their edits, tags or ratings, then how many edit files and how big the cache. Export edited photos first… opens the Export dialog on exactly those photos.
 - **Buttons:** Cancel, which has the focus, and Move to Recycle Bin (Move to Trash on the Mac), in the danger style and disabled until something is chosen.
 - **A full reset** asks once more: "Seura will forget your library and settings and start again with the Welcome screen. Your photos aren't touched." Then it moves settings, presets and the chosen edit files to the Trash, deletes the cache, and restarts at Welcome.
