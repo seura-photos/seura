@@ -483,6 +483,10 @@ export function Library({ inert = false }: { inert?: boolean }) {
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}
+          onCleanUp={() => {
+            setMenu(null);
+            useStore.getState().askCleanUp(menu.folder);
+          }}
           onExpand={
             folders.some((folder) => folder.parent !== null && folder.parent === menu.folder.id)
               ? () => {

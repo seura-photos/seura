@@ -452,6 +452,15 @@ export const commands = {
 { kind: "alreadyThere" } | null, string>(__TAURI_INVOKE("move_cache")),
 	/**  Clears the cache, from Settings once confirmed (SET-2, decision 0018). */
 	clearCache: () => typedError<null, string>(__TAURI_INVOKE("clear_cache")),
+	/**  What Clean up would remove (CLN-3). */
+	cleanupPreview: (place: CleanupWhere) => typedError<CleanupSummary, string>(__TAURI_INVOKE("cleanup_preview", { place })),
+	/**  Removes what was chosen in Clean up, once confirmed (CLN-2, CLN-4). */
+	cleanUp: (place: CleanupWhere, choices: CleanupChoices) => typedError<CleanupDone, string>(__TAURI_INVOKE("clean_up", { place, choices })),
+	/**
+	 *  Whether the Library is showing with nothing over it, so the macOS menu
+	 *  bar's Clean Up… can be turned on or off.
+	 */
+	libraryShowing: (showing: boolean) => __TAURI_INVOKE<void>("library_showing", { showing }),
 	/**
 	 *  The render check: one preview path's render of the check image, as 8-bit
 	 *  RGBA, compared with wgpu's. Returns the largest difference.
@@ -554,6 +563,55 @@ export type Choice = {
 	/**  The service that syncs it, if any (for a cache location). */
 	syncedTo: string | null,
 };
+
+/**
+ *  What to remove (CLN-2). `everything` is a full reset, which includes the
+ *  cache; edit files are always their own choice.
+ */
+export type CleanupChoices = {
+	editFiles: boolean,
+	cache: boolean,
+	everything: boolean,
+};
+
+/**  What Clean up did, in numbers of edit files, and what it couldn't do. */
+export type CleanupDone = {
+	removed: number,
+	/**  Left where they are: in a read-only folder (TAG-7). */
+	readOnly: number,
+	/**  Left where they are: on a drive with no Recycle Bin or Trash. */
+	noTrash: number,
+	/**  Left where they are: macOS refuses Seura the Trash there (#112). */
+	fileProvider: number,
+	/**  Left for another reason. */
+	failed: number,
+	/**  The first such reason, in the system's words, if it gave one. */
+	failedReason: string | null,
+	/**  Why the cache wasn't cleared completely, if it wasn't. */
+	cacheProblem: string | null,
+	/**  Seura was reset: the UI starts again, with the Welcome screen. */
+	reset: boolean,
+	/**  Why Seura wasn't reset, if it was asked for and couldn't be. */
+	resetProblem: string | null,
+};
+
+/**  What would go, before anything does (CLN-3). */
+export type CleanupSummary = {
+	editFiles: number,
+	/**  In bytes. */
+	size: number | null,
+	/**  Photos that would lose edits, tags or a rating. */
+	photosLosing: number,
+	/**  Of those, the ones with edits, to export first. */
+	edited: number[],
+};
+
+/**
+ *  Which files Clean up looks at (CLN-1). A folder is named by its id, or as
+ *  a library folder by its position when it has no photos of its own: the UI
+ *  never sends a path (decision 0009).
+ */
+export type CleanupWhere = { kind: "folder"; id: number | null; root: number | null; subfolders: boolean } | { kind: "library" } | { kind: "orphans" };
 
 /**
  *  What copying a photo's edits did (PRE-1). Only `Copied` changes what's
@@ -950,7 +1008,9 @@ export type MenuCommand = "addFolder" |
  *  The Edit menu's Select All: the Library's photos, or, in a text
  *  field, the field's text (#227).
  */
-"selectAll";
+"selectAll" | 
+/**  Opens the Clean up dialog, on the whole library (CLN-1). */
+"cleanUp";
 
 /**  What the new-photos banner says (REV-1). */
 export type NewPhotosInfo = {

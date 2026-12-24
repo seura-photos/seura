@@ -13,6 +13,7 @@ use specta::Type;
 use tauri::{AppHandle, Manager, State};
 use tauri_specta::Event;
 
+use crate::cleanup::{CleanupChoices, CleanupDone, CleanupSummary, CleanupWhere};
 use crate::editor::{ChangeDetail, EditSteps, Editor};
 use crate::exporting::{ExportChoices, ExportReport, ExportStart, Exporting};
 use crate::library::{AppSettings, CopiedResult, EnhanceReport, Library, LibraryChanged};
@@ -2818,6 +2819,39 @@ pub async fn clear_cache(app: AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || crate::cache::clear(&app))
         .await
         .map_err(|error| error.to_string())?
+}
+
+/// What Clean up would remove (CLN-3).
+#[tauri::command]
+#[specta::specta]
+pub async fn cleanup_preview(
+    app: AppHandle,
+    place: CleanupWhere,
+) -> Result<CleanupSummary, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::cleanup::preview(&app, &place))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Removes what was chosen in Clean up, once confirmed (CLN-2, CLN-4).
+#[tauri::command]
+#[specta::specta]
+pub async fn clean_up(
+    app: AppHandle,
+    place: CleanupWhere,
+    choices: CleanupChoices,
+) -> Result<CleanupDone, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::cleanup::run(&app, &place, choices))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Whether the Library is showing with nothing over it, so the macOS menu
+/// bar's Clean Up… can be turned on or off.
+#[tauri::command]
+#[specta::specta]
+pub fn library_showing(app: AppHandle, showing: bool) {
+    crate::menu::library_showing(&app, showing);
 }
 
 /// The system's folder dialog (ACC-4), or `None` if the user cancels.

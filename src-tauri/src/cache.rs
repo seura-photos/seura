@@ -8,6 +8,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
 use serde::Serialize;
 use specta::Type;
@@ -26,6 +27,19 @@ pub const OWN_FOLDER: &str = "Seura Photos Cache";
 /// so a folder named `WebView` that isn't Seura's is never touched.
 #[cfg(any(target_os = "windows", test))]
 const REMOVE_MARK: &str = "Seura - remove at next launch";
+
+/// One at a time: moving the cache, clearing it, or a full reset. On a Mac
+/// Settings is a window of its own, so a move can still be running when
+/// Clean up is confirmed; it waits.
+static CHANGING: Mutex<()> = Mutex::new(());
+
+/// Waits for another change to the cache to finish, and keeps others out.
+pub fn changing() -> MutexGuard<'static, ()> {
+    // Nothing is kept in it, so a panic elsewhere leaves nothing half done.
+    CHANGING
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// The cache's place in a folder the user picked: a folder of its own
 /// there, unless the picked one is already that folder (decision 0019).
@@ -122,6 +136,7 @@ fn mark_web_view(cache: &Path) {
 /// Seura's entries are deleted, and the workers start again, remaking every
 /// thumbnail. The library's folders and settings aren't touched (SET-3).
 pub fn clear<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let _changing = changing();
     let library = app.state::<Library>();
     let cache = library.cache();
     let mut result = Ok(());
@@ -133,6 +148,37 @@ pub fn clear<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
     library.queue_all(app);
     let _ = LibraryChanged.emit(app);
     result
+}
+
+/// What removing the cache for a full reset left.
+pub struct RemovedForReset {
+    /// Caches whose web view folder is in use until Seura quits (Windows).
+    pub leftovers: Vec<PathBuf>,
+    /// Why Seura's entries weren't all deleted, if they weren't.
+    pub problem: Option<String>,
+}
+
+/// Removes the cache in `old` for a full reset (CLN-2, CLN-4), as clearing
+/// does, with the folders Seura made for it once they're empty. The
+/// thumbnail workers must have left it. The web view's folder is in use on
+/// Windows until Seura quits, so it's marked, and removed at the next launch
+/// (decision 0013): in the default place too, where it is when the cache is
+/// on a drive the web view can't use.
+pub fn remove_for_reset(seura: &Path, old: &Path) -> RemovedForReset {
+    let problem = clear_library_entries(old)
+        .err()
+        .map(|error| error.to_string());
+    let default = locations::default_cache(seura);
+    let mut leftovers = Vec::new();
+    for cache in [old, default.as_path()] {
+        mark_web_view(cache);
+        if locations::web_view_folder(cache).is_dir() && !leftovers.iter().any(|kept| kept == cache)
+        {
+            leftovers.push(cache.to_path_buf());
+        }
+        remove_if_empty(seura, cache);
+    }
+    RemovedForReset { leftovers, problem }
 }
 
 /// Every file under `folder`, for counting and copying.
@@ -177,6 +223,7 @@ fn copy_thumbnails(from: &Path, to: &Path, progress: impl Fn(u32, u32)) -> io::R
 /// new place, then deletes the old copy directly (decision 0018). If the
 /// copy fails, what it copied is deleted and the cache stays where it was.
 pub fn move_to<R: Runtime>(app: &AppHandle<R>, picked: &Path) -> Result<CacheMoved, String> {
+    let _changing = changing();
     let library = app.state::<Library>();
     let seura = locations::seura_folder(app).map_err(|error| error.to_string())?;
     let old = library.cache();
@@ -329,6 +376,27 @@ mod tests {
         // Gone already is fine.
         delete_entry(cache.path(), "index.bin").unwrap();
         delete_entry(cache.path(), "index.bin").unwrap();
+    }
+
+    #[test]
+    fn a_reset_removes_the_cache_and_the_folder_made_for_it_cln_2() {
+        let home = tempfile::tempdir().unwrap();
+        let seura = home.path().join("Seura Photos");
+        let cache = seura.join(OWN_FOLDER);
+        fs::create_dir_all(cache.join("thumbs/ab")).unwrap();
+        fs::write(cache.join("thumbs/ab/one.webp"), b"thumb").unwrap();
+        fs::write(cache.join("index.bin"), b"index").unwrap();
+        let removed = remove_for_reset(&seura, &cache);
+        assert_eq!(removed.problem, None);
+        assert!(removed.leftovers.is_empty());
+        assert!(!cache.exists());
+
+        // One the user chose, with their own files in it, keeps them.
+        let shared = shared_cache();
+        let removed = remove_for_reset(&seura, shared.path());
+        assert_eq!(removed.leftovers, [shared.path()]);
+        assert!(!shared.path().join("thumbs").exists());
+        theirs_untouched(shared.path());
     }
 
     #[test]

@@ -380,12 +380,12 @@ Ctrl on Windows, Cmd on the Mac. Single keys work except while typing in a text 
 
 Notes:
 - Windows has no Ctrl+Q; closing the window quits. [journal 2026-11-03-save-on-quit]
-- Settings: Ctrl+, on Windows, Cmd+, on the Mac, from the next build, not 0.5. [SET-2; code: ui/src/keys.ts `isSettingsKey`; src-tauri/src/menu.rs]
+- Settings: Ctrl+, on Windows, Cmd+, on the Mac, from 0.5.1. [SET-2; code: ui/src/keys.ts `isSettingsKey`; src-tauri/src/menu.rs]
 - In the Editor, Ctrl+Z steps through the photo's own history; elsewhere it undoes the Library's last action. [flows, "Keyboard shortcuts"; code: ui/src/Editor.tsx]
 
-## Settings (from the next build, not 0.5)
+## Settings (from 0.5.1)
 
-On `main` since #295 and #298 (SET-2, #273); not in 0.5.
+On `main` since #295 and #298 (SET-2, #273); in 0.5.1, published 2026-12-23.
 
 - **Opening it:** on Windows, a dialog from ⋯ → Settings… or Ctrl+,, closed with Close or Esc. On the Mac, a window of its own from the app menu's Settings… or Cmd+,, closed with Cmd+W; closing it doesn't quit Seura, and while it's in front the Library's menu commands (Select All, Undo, Move to Trash and the rest) do nothing. [code: ui/src/Settings.tsx; src-tauri/src/settings_page.rs; src-tauri/src/menu.rs]
 - **One page, each change applied at once,** in this order: Library folders, Cache, Seura's folder, Export defaults, Updates. Problems show as a line at the foot of the page, since on the Mac the main window's messages are behind it. [SET-2; en.ftl `settings-*`]
@@ -399,12 +399,25 @@ On `main` since #295 and #298 (SET-2, #273); not in 0.5.
 - **Export defaults:** "What the Export dialog starts with. It also remembers what you choose there." The same Format, Size and Details choices as the Export dialog, without the folder. Saved a moment after each change. [en.ftl `settings-export-note`; code: ui/src/ExportOptions.tsx]
 - **Updates:** "Check for updates automatically", the Welcome screen's answer. Nothing checks for updates yet. [en.ftl `welcome-check-updates`; m7-plan slice 2]
 
+## Clean up (from the next build, not 0.5.1)
+
+Built in M7 slice 4 (#274). The wording may still change.
+
+- **Opening it:** on Windows, ⋯ → Clean up…; on the Mac, File → Clean Up…; on both, a folder's right-click menu, which starts with that folder chosen. Only from the Library: it's off while a photo is open in the Viewer or Editor, and in a review. While an export runs, it says to wait. [CLN-1; code: ui/src/CleanUp.tsx, ui/src/store.ts `askCleanUp`]
+- **Where:** This folder (the one right-clicked, or selected in the sidebar), with Include subfolders, unticked at first; The whole library; or Only edit files whose photos are gone. [CLN-1; en.ftl `cleanup-scope*`]
+- **What to remove,** nothing ticked at first: Edit files; The cache; Everything. The cache and Everything are for the whole library only. Everything ticks and locks The cache, not Edit files. For edit files whose photos are gone, Edit files is already ticked. [CLN-1, CLN-2]
+- **The preview** says how many photos will lose their edits, tags, or ratings, how many edit files go and their size, and the cache's size. **Export edited photos first…** opens Export with the edited photos. [CLN-3]
+- **Edit files** go to the Recycle Bin or Trash, and can be put back. One that's only in the cloud is downloaded first (a few KB). Those in read-only folders, on drives with no Recycle Bin or Trash, and on the Mac in cloud services' folders (#112) are left, and counted. It can't be undone with Ctrl+Z, and neither can changes made before it. [CLN-4; code: src-tauri/src/library.rs `clean_up`]
+- **The cache** is deleted, as Clear in Settings does. [decision 0018]
+- **Everything is a full reset,** which asks once more. Settings, presets, marks from reviews, and `Unreadable edit files` go to the Recycle Bin or Trash; the cache is deleted; and the `Seura Photos` folder is removed if nothing else is in it. Then the Welcome screen shows, and nothing of Seura's is written until Get started. Edit files stay beside the photos unless Edit files was ticked, so adding the same folders again brings the edits, tags, and ratings back. [CLN-2, SET-1; code: src-tauri/src/cleanup.rs]
+- On Windows, the web view's own folder (`Seura Photos Cache\WebView`) is in use until Seura quits, so it and the folders around it are still there after a reset. On the Mac, a `.DS_Store` file that Finder made keeps the folder there. [decision 0013]
+
 ## Menus and About
 
 - Windows has no menu bar: Settings… (from the next build) and About are under the ⋯ button at the right end of the toolbar, in every view. [ACC-4; en.ftl `more-about`]
 - The Mac has the menu bar: the app menu (About, Third-Party Notices, Settings… from the next build, Hide, Quit), File (Add Folder…, Show in Finder, Open in Default App, Export…, Move to Trash…, Close Window), Edit (Undo, Redo, Cut, Copy, Paste, Select All, Copy Edits, Paste Edits…, Presets) and Window. [code: src-tauri/src/menu.rs; src-tauri/messages/en.ftl]
 - About shows the version, "An early build, before the beta." while below 1.0, a Copy button for the version, and links to seuraphotos.app, the project on GitHub, and the Apache License 2.0. On the Mac it's the system's About panel. [SET-5; en.ftl `about-*`]
-- Third-party notices: from the next build, not 0.5. On Windows, About → Third-party notices; on the Mac, the app menu → Third-Party Notices. Either opens a bundled text file (`third-party-notices.txt`) in the system's text viewer (TextEdit on the Mac). It lists 322 Rust crates and 11 web packages, generated at build time. [#287, merged 2026-11-24; journal 2026-11-24-license-notices; code: src-tauri/src/commands.rs `open_notices`, tauri.conf.json `resources`]
+- Third-party notices: from 0.5.1. On Windows, About → Third-party notices; on the Mac, the app menu → Third-Party Notices. Either opens a bundled text file (`third-party-notices.txt`) in the system's text viewer (TextEdit on the Mac). It lists 322 Rust crates and 11 web packages, generated at build time. [#287, merged 2026-11-24; journal 2026-11-24-license-notices; code: src-tauri/src/commands.rs `open_notices`, tauri.conf.json `resources`]
 
 ## Uninstalling
 

@@ -8,7 +8,7 @@ import { useStore } from "./store";
 
 type Props = {
   /** Opens the folder menu: Expand all beneath for a folder with folders
-   * in it, and Remove from library… for a library folder. */
+   * in it, Clean up…, and Remove from library… for a library folder. */
   onMenu: (folder: FolderInfo, x: number, y: number) => void;
 };
 
@@ -79,7 +79,7 @@ export function FolderTree({ onMenu }: Props) {
       case "ContextMenu":
       case "F10":
         if (event.key === "F10" && !event.shiftKey) return;
-        if (row.folder.root !== null || row.hasChildren) {
+        {
           const box = event.currentTarget.getBoundingClientRect();
           onMenu(row.folder, box.left + 24, box.bottom);
         }
@@ -92,9 +92,7 @@ export function FolderTree({ onMenu }: Props) {
 
   function onContextMenu(event: MouseEvent, row: Row) {
     event.preventDefault();
-    if (row.folder.root !== null || row.hasChildren) {
-      onMenu(row.folder, event.clientX, event.clientY);
-    }
+    onMenu(row.folder, event.clientX, event.clientY);
   }
 
   return (

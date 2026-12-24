@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { About } from "./About";
 import { commands, events } from "./bindings";
+import { CleanUp } from "./CleanUp";
 import { ConfirmDelete } from "./ConfirmDelete";
 import { ConfirmReview } from "./ConfirmReview";
 import { ConfirmEnhance } from "./ConfirmEnhance";
@@ -17,7 +18,7 @@ import { RenderCheck } from "./RenderCheck";
 import { Review } from "./Review";
 import { SettingsDialog } from "./Settings";
 import { TagPicker } from "./TagPicker";
-import { useStore } from "./store";
+import { libraryShowing, useStore } from "./store";
 import { Viewer } from "./Viewer";
 import { Welcome } from "./Welcome";
 
@@ -70,6 +71,8 @@ export function App() {
       // Menu commands take the same path as the buttons (ACC-4).
       events.menuCommand.listen(({ payload }) => {
         const store = useStore.getState();
+        // The Welcome screen writes nothing until Get started (SET-1).
+        if (store.welcome !== null) return;
         if (typeof payload === "object") {
           // A preset from the Edit menu (PRE-4), onto the chosen photos.
           void store.applyPreset(store.chosenPhotos(), payload.applyPreset);
@@ -104,6 +107,7 @@ export function App() {
           )
             store.selectAllPhotos();
         } else if (payload === "export") void store.askExport(store.chosenPhotos());
+        else if (payload === "cleanUp") store.askCleanUp();
         else if (payload === "copyEdits") void store.copyEdits();
         else if (payload === "pasteEdits") void store.askPaste(store.chosenPhotos());
         else if (payload === "showInFolder") void store.showInFolder(store.chosenPhotos());
@@ -151,6 +155,13 @@ export function App() {
     void commands.photosChosen(anyChosen);
   }, [anyChosen]);
 
+  // And its Clean Up… while the Library is showing (CLN-1).
+  const inLibrary = useStore(libraryShowing);
+  const started = dev !== null;
+  useEffect(() => {
+    if (started) void commands.libraryShowing(inLibrary);
+  }, [started, inLibrary]);
+
   if (dev === null) return null;
   if (dev.renderCheck) return <RenderCheck settings={dev.checkSettings} />;
 
@@ -191,6 +202,7 @@ export function App() {
       <TagPicker />
       <About />
       <SettingsDialog />
+      <CleanUp />
     </div>
   );
 }

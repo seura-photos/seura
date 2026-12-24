@@ -96,26 +96,29 @@ impl Index {
     fn cleanup_folders(&self, scope: &CleanupScope) -> Vec<FolderId> {
         match scope {
             CleanupScope::Folder { folder, subfolders } => {
+                // A folder whose photos are all in its subfolders isn't in
+                // the index itself, so folders are matched by path.
+                let covered = |chosen: &Path| -> Vec<FolderId> {
+                    // Never one above the library's folders, or beside them.
+                    if !self.roots().iter().any(|root| chosen.starts_with(root)) {
+                        return Vec::new();
+                    }
+                    self.folders()
+                        .filter(|(_, folder)| {
+                            folder.path == *chosen
+                                || (*subfolders && folder.path.starts_with(chosen))
+                        })
+                        .map(|(id, _)| id)
+                        .collect()
+                };
                 // As the index spells it, or another way to the same folder,
                 // such as macOS's /var for /private/var.
-                let id = self.folder_id(folder).or_else(|| {
-                    crate::index::normalize(folder)
-                        .ok()
-                        .and_then(|folder| self.folder_id(&folder))
-                });
-                let Some(id) = id else {
-                    return Vec::new();
-                };
-                let Some(chosen) = self.folder(id).map(|folder| folder.path.clone()) else {
-                    return Vec::new();
-                };
-                if !subfolders {
-                    return vec![id];
+                let found = covered(folder);
+                if !found.is_empty() {
+                    return found;
                 }
-                self.folders()
-                    .filter(|(_, folder)| folder.path.starts_with(&chosen))
-                    .map(|(id, _)| id)
-                    .collect()
+                crate::index::normalize(folder)
+                    .map_or_else(|_| Vec::new(), |folder| covered(&folder))
             }
             CleanupScope::Library | CleanupScope::Orphans => {
                 self.folders().map(|(id, _)| id).collect()
@@ -429,6 +432,28 @@ mod tests {
             sent.sort();
             (report, sent)
         }
+    }
+
+    #[test]
+    fn a_folder_with_photos_only_in_its_subfolders_covers_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("2024/June/one.jpg");
+        jpeg(&photo);
+        rating(&photo, 3);
+        let mut index = Index::new();
+        index.add_root(dir.path()).unwrap();
+        let root = index.roots()[0].clone();
+        index.scan(&root);
+        let preview = |subfolders| {
+            index
+                .cleanup_preview(&CleanupScope::Folder {
+                    folder: root.clone(),
+                    subfolders,
+                })
+                .edit_files
+        };
+        assert_eq!(preview(true), 1);
+        assert_eq!(preview(false), 0);
     }
 
     #[test]

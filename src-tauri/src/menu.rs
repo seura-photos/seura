@@ -45,6 +45,8 @@ pub enum MenuCommand {
     /// The Edit menu's Select All: the Library's photos, or, in a text
     /// field, the field's text (#227).
     SelectAll,
+    /// Opens the Clean up dialog, on the whole library (CLN-1).
+    CleanUp,
 }
 
 const ADD_FOLDER: &str = "add-folder";
@@ -64,6 +66,7 @@ const PASTE_EDITS: &str = "paste-edits";
 const UNDO: &str = "undo";
 const REDO: &str = "redo";
 const SELECT_ALL: &str = "select-all";
+const CLEAN_UP: &str = "clean-up";
 /// Each preset's item in the Edit menu: this, then its name.
 const APPLY_PRESET: &str = "apply-preset:";
 /// The menu bar's commands for the chosen photos, kept so they can be
@@ -71,6 +74,10 @@ const APPLY_PRESET: &str = "apply-preset:";
 /// not the File menu inside it, so they're held rather than looked up.)
 #[cfg(target_os = "macos")]
 struct PhotoCommands<R: Runtime>([MenuItem<R>; 6]);
+
+/// The File menu's Clean Up…, kept so it can be on only in the Library.
+#[cfg(target_os = "macos")]
+struct CleanUpItem<R: Runtime>(MenuItem<R>);
 
 /// The Edit menu's Undo and Redo, kept so their labels can follow the
 /// Library's history.
@@ -155,6 +162,10 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
         copy_edits.clone(),
         paste_edits.clone(),
     ]));
+    // Clean up is about the library, not the photo open in the Viewer or
+    // Editor, so it's off until the Library is showing.
+    let clean_up = MenuItem::with_id(app, CLEAN_UP, t("menu-clean-up"), false, None::<&str>)?;
+    app.manage(CleanUpItem(clean_up.clone()));
     let file = Submenu::with_items(
         app,
         t("menu-file"),
@@ -167,6 +178,8 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
             &export,
             &separator()?,
             &delete,
+            &separator()?,
+            &clean_up,
             &separator()?,
             &PredefinedMenuItem::close_window(app, Some(t("menu-close-window").as_str()))?,
         ],
@@ -237,6 +250,11 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) {
     }
     #[cfg(target_os = "macos")]
     if id == SETTINGS {
+        // Settings saves each change, and the Welcome screen writes nothing
+        // until Get started (SET-1).
+        if app.state::<crate::welcome::Welcome>().showing() {
+            return;
+        }
         if let Err(problem) = crate::settings_page::open_window(app) {
             eprintln!("Couldn't open Settings: {problem}");
         }
@@ -262,6 +280,7 @@ pub fn handle<R: Runtime>(app: &AppHandle<R>, id: &str) {
         UNDO => MenuCommand::Undo,
         REDO => MenuCommand::Redo,
         SELECT_ALL => MenuCommand::SelectAll,
+        CLEAN_UP => MenuCommand::CleanUp,
         _ => match id.strip_prefix(APPLY_PRESET) {
             Some(name) => MenuCommand::ApplyPreset(name.into()),
             None => return,
@@ -286,6 +305,18 @@ pub fn photos_chosen<R: Runtime>(app: &AppHandle<R>, chosen: bool) {
 
 #[cfg(not(target_os = "macos"))]
 pub fn photos_chosen<R: Runtime>(_app: &AppHandle<R>, _chosen: bool) {}
+
+/// Turns Clean Up… on while the Library is showing, with nothing over it.
+/// Windows has no menu bar.
+#[cfg(target_os = "macos")]
+pub fn library_showing<R: Runtime>(app: &AppHandle<R>, showing: bool) {
+    if let Some(item) = app.try_state::<CleanUpItem<R>>() {
+        let _ = item.0.set_enabled(showing);
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn library_showing<R: Runtime>(_app: &AppHandle<R>, _showing: bool) {}
 
 /// Fills the Edit menu's Presets submenu from the Presets folder: one item
 /// each, by name, off for one that can't be read, or a note that there are

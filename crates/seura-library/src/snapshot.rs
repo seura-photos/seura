@@ -32,14 +32,22 @@ struct Stored {
 
 impl Index {
     /// Writes the snapshot to `cache/index.bin`, creating the cache folder and
-    /// its README if needed. Nothing is written anywhere else.
+    /// its README if needed, or if it's an earlier version's (#308). Nothing
+    /// is written anywhere else.
     pub fn save_snapshot(&self, cache: &Path) -> io::Result<()> {
         fs::create_dir_all(cache)?;
         let readme = cache.join(README_FILE);
-        if !readme.exists() {
+        if fs::read(&readme).ok().as_deref() != Some(README.as_bytes()) {
             seura_edit::write_atomically(&readme, README.as_bytes())?;
         }
         seura_edit::write_atomically(&cache.join(SNAPSHOT_FILE), &self.to_snapshot())
+    }
+
+    /// Whether there's anything to save: a library with no folders has no
+    /// snapshot, so the Welcome screen writes nothing (SET-1). One already
+    /// there is brought up to date, so it doesn't keep folders removed.
+    pub fn worth_saving(&self, cache: &Path) -> bool {
+        !self.roots.is_empty() || cache.join(SNAPSHOT_FILE).exists()
     }
 
     /// Loads the snapshot from `cache/index.bin`. `None` if there isn't one,

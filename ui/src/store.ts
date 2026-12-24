@@ -347,6 +347,13 @@ export type State = {
    * Ctrl+, (SET-2). On a Mac it's a window of its own. */
   settingsOpen: boolean;
   setSettings: (open: boolean) => void;
+  /** Clean up's dialog (CLN-1): the folder it can clean, and whether it was
+   * opened from that folder's menu, so starts with it chosen. */
+  cleaningUp: { folder: FolderInfo | null; fromFolder: boolean } | null;
+  /** Opens Clean up, from a folder's menu with the folder. Only in the
+   * Library itself: it's about the library, not a photo that's open. */
+  askCleanUp: (folder?: FolderInfo) => void;
+  closeCleanUp: () => void;
 };
 
 /** What a change made with a key did, for its message (INT-6). */
@@ -426,6 +433,19 @@ async function moveDownloading(
   set(() => ({ downloadBatch: null }));
   moving(false);
   return result;
+}
+
+/** Whether the Library is showing with nothing over it: not the Welcome
+ * screen, a review, the Viewer or the Editor. */
+export function libraryShowing(
+  state: Pick<State, "welcome" | "editing" | "viewing" | "reviewing">,
+): boolean {
+  return (
+    state.welcome === null &&
+    state.editing === null &&
+    state.viewing === null &&
+    state.reviewing === null
+  );
 }
 
 async function history(say: (notice: string) => void, which: "undo" | "redo") {
@@ -625,6 +645,7 @@ export const useStore = create<State>()((set, get) => ({
   confirmingDelete: null,
   about: false,
   settingsOpen: false,
+  cleaningUp: null,
   picker: null,
   progress: { scanning: null, done: 0, total: 0 },
 
@@ -1414,6 +1435,22 @@ export const useStore = create<State>()((set, get) => ({
 
   setSettings(open) {
     set({ settingsOpen: open });
+  },
+
+  askCleanUp(folder) {
+    const { folders, folderId, exportRunning, cleaningUp } = get();
+    if (!libraryShowing(get()) || cleaningUp !== null) return;
+    // An export is reading the edit files.
+    if (exportRunning) {
+      get().say(t("cleanup-exporting"));
+      return;
+    }
+    const selected = folders.find((other) => other.id !== null && other.id === folderId);
+    set({ cleaningUp: { folder: folder ?? selected ?? null, fromFolder: folder !== undefined } });
+  },
+
+  closeCleanUp() {
+    set({ cleaningUp: null });
   },
 
   async askDelete(ids, download = false) {

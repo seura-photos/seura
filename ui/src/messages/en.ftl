@@ -654,6 +654,7 @@ about-notices = Third-party notices
 about-ok = OK
 about-link-failed = Couldn't open that: { $reason }
 more-settings = Settings…
+more-clean-up = Clean up…
 
 ## Settings (SET-2): Windows' dialog and the Mac's window, one page.
 
@@ -1204,3 +1205,123 @@ editor-step-failed =
 
 dev-switches-on = Developer switches on: { $switches }
 check-running = Checking that the preview matches export…
+
+## Clean up (CLN-1 to CLN-4; wireframes, "Clean up")
+
+cleanup-title = Clean up
+cleanup-scope = Where
+cleanup-scope-folder = This folder: { $name }
+# Nothing is selected in the sidebar, so this choice is off.
+cleanup-scope-no-folder = This folder (select one in the sidebar first)
+cleanup-subfolders = Include subfolders
+cleanup-scope-library = The whole library
+cleanup-scope-orphans = Only edit files whose photos are gone
+cleanup-what = What to remove
+cleanup-edit-files = Edit files: your edits, tags, and ratings
+cleanup-cache = The cache: thumbnails, which Seura can make again
+cleanup-everything = Everything: reset Seura and start again
+# The preview, following the choices.
+cleanup-nothing-chosen = Choose what to remove.
+cleanup-counting = Counting edit files…
+cleanup-preview-failed = Couldn't count the edit files: { $reason }
+cleanup-photos-losing =
+    { $count ->
+        [one] 1 photo will lose its edits, tags, or rating.
+       *[other] { $count } photos will lose their edits, tags, or ratings.
+    }
+cleanup-edit-files-go =
+    { $count ->
+        [one]
+            { $system ->
+                [mac] 1 edit file ({ $size }) goes to the Trash. Your photos aren't touched.
+               *[other] 1 edit file ({ $size }) goes to the Recycle Bin. Your photos aren't touched.
+            }
+       *[other]
+            { $system ->
+                [mac] { $count } edit files ({ $size }) go to the Trash. Your photos aren't touched.
+               *[other] { $count } edit files ({ $size }) go to the Recycle Bin. Your photos aren't touched.
+            }
+    }
+cleanup-no-edit-files = There are no edit files here to remove.
+cleanup-everything-goes =
+    { $system ->
+        [mac] Seura's settings, presets, marks from reviews, and unreadable edit files it set aside go to the Trash.
+       *[other] Seura's settings, presets, marks from reviews, and unreadable edit files it set aside go to the Recycle Bin.
+    }
+# After a full reset there's no library to make thumbnails for yet.
+cleanup-cache-goes =
+    { $rebuilt ->
+        [yes] The cache ({ $size }) is deleted, and Seura makes it again from your photos, which can take a while.
+       *[no] The cache ({ $size }) is deleted.
+    }
+cleanup-export-first = Export edited photos first…
+cleanup-cancel = Cancel
+# The button when only the cache is chosen: it's deleted, not moved.
+cleanup-confirm-cache = Clear the cache
+cleanup-working = Cleaning up…
+# A full reset asks once more.
+cleanup-reset-title = Reset Seura Photos?
+cleanup-reset-body = Seura will forget your library and settings and start again with the Welcome screen. Your photos aren't touched.
+cleanup-reset-edits-stay = Your edits, tags, and ratings stay beside your photos.
+cleanup-reset-edits-go =
+    { $system ->
+        [mac] Your edits, tags, and ratings go to the Trash.
+       *[other] Your edits, tags, and ratings go to the Recycle Bin.
+    }
+cleanup-reset-confirm = Reset
+# After it, what was done and what was left.
+cleanup-done =
+    { $count ->
+        [one]
+            { $system ->
+                [mac] Moved 1 edit file to the Trash.
+               *[other] Moved 1 edit file to the Recycle Bin.
+            }
+       *[other]
+            { $system ->
+                [mac] Moved { $count } edit files to the Trash.
+               *[other] Moved { $count } edit files to the Recycle Bin.
+            }
+    }
+cleanup-nothing-removed = There was nothing to remove.
+cleanup-read-only =
+    { $count ->
+        [one] 1 edit file is in a read-only folder, so it's left as it is.
+       *[other] { $count } edit files are in read-only folders, so they're left as they are.
+    }
+cleanup-no-trash =
+    { $count ->
+        [one]
+            { $system ->
+                [mac] 1 edit file is on a drive with no Trash, so it's left as it is.
+               *[other] 1 edit file is on a drive with no Recycle Bin, so it's left as it is.
+            }
+       *[other]
+            { $system ->
+                [mac] { $count } edit files are on a drive with no Trash, so they're left as they are.
+               *[other] { $count } edit files are on a drive with no Recycle Bin, so they're left as they are.
+            }
+    }
+# On the Mac, where macOS refuses Seura the Trash (#112).
+cleanup-file-provider =
+    { $count ->
+        [one] 1 edit file is in a cloud service's folder, where macOS doesn't let Seura Photos move files to the Trash, so it's left as it is.
+       *[other] { $count } edit files are in a cloud service's folder, where macOS doesn't let Seura Photos move files to the Trash, so they're left as they are.
+    }
+cleanup-failed =
+    { $count ->
+        [one]
+            { $system ->
+                [mac] 1 edit file couldn't be moved to the Trash.
+               *[other] 1 edit file couldn't be moved to the Recycle Bin.
+            }
+       *[other]
+            { $system ->
+                [mac] { $count } edit files couldn't be moved to the Trash.
+               *[other] { $count } edit files couldn't be moved to the Recycle Bin.
+            }
+    }
+cleanup-not-done = Nothing was cleaned up: { $reason }
+cleanup-reset-failed = Seura wasn't reset: { $reason }
+cleanup-reset-left-title = Seura was reset, but some things were left
+cleanup-exporting = Clean up can start once the export has finished.

@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use seura_library::{
-    Action, ApplyEdits, Change, ChangeReport, Filter, FolderId, History, Index, Marks, NewPhotos,
-    Outcome, PhotoId, Problem, SWEEP_AFTER, Scope, SettingsFile, Settled, ThumbnailCache,
-    ThumbnailWorkers, UndoReport, Watcher, move_to_trash,
+    Action, ApplyEdits, Change, ChangeReport, CleanupReport, CleanupScope, Filter, FolderId,
+    History, Index, Marks, NewPhotos, Outcome, PhotoId, Problem, SWEEP_AFTER, Scope, Settings,
+    SettingsFile, Settled, ThumbnailCache, ThumbnailWorkers, UndoReport, Watcher, move_to_trash,
 };
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
@@ -201,6 +201,22 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 
 /// The settings file, as the app holds it (SET-3).
 pub struct AppSettings(pub Mutex<SettingsFile>);
+
+impl AppSettings {
+    /// Settings as on a first run, in memory only until Get started saves
+    /// them (CLN-2, SET-1), with the caches still to tidy at a later launch
+    /// (decision 0013). Settings that couldn't be read are gone too, so
+    /// changes are saved again.
+    pub fn start_again(&self, seura: &Path, leftover_caches: Vec<PathBuf>) {
+        *self.0.lock().expect("settings lock") = SettingsFile::new(
+            seura,
+            Settings {
+                leftover_caches,
+                ..Settings::default()
+            },
+        );
+    }
+}
 
 impl EnhanceReport {
     fn add(&mut self, report: &ChangeReport) {
@@ -839,6 +855,72 @@ impl Library {
         clear();
     }
 
+    /// Removes the edit files a scope covers (CLN-2, CLN-4), then saves the
+    /// index and tells the UI. Clean up isn't undone with Ctrl+Z, since the
+    /// files can be put back from the Recycle Bin or Trash; the changes
+    /// before it aren't either, as they were to files now gone.
+    pub fn clean_up<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        scope: &CleanupScope,
+        trash_all: &dyn Fn(&[PathBuf]) -> std::io::Result<()>,
+    ) -> CleanupReport {
+        let report = {
+            // One write at a time, as with the Library's changes.
+            let mut history = self.history.lock().expect("history lock");
+            let report = Index::clean_up(&self.index, scope, trash_all);
+            if report.removed > 0 {
+                *history = History::default();
+                crate::menu::history_changed(app, None, None);
+            }
+            report
+        };
+        if report.removed > 0 {
+            self.save();
+            // Edited photos' thumbnails show them unedited again.
+            self.queue_all(app);
+            let _ = LibraryChanged.emit(app);
+        }
+        report
+    }
+
+    /// Forgets the whole library, for a full reset (CLN-2): no folders, no
+    /// marks, nothing to undo or paste, and the cache back in its default
+    /// place, where nothing is written yet. `trash` first moves Seura's own
+    /// files to the Trash, while nothing here can write them again; if it
+    /// fails, nothing is forgotten.
+    pub fn forget<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        seura: &Path,
+        trash: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.downloads.stop();
+        let _scanning = self.scanning.lock().expect("scan lock");
+        let mut history = self.history.lock().expect("history lock");
+        trash()?;
+        *self.watcher.lock().expect("watcher lock") = None;
+        // The old workers stop before the index goes, so none records what
+        // it learned on another photo with the same id.
+        let new = Store::open(app, &crate::locations::default_cache(seura));
+        let old = std::mem::replace(&mut *self.store.write().expect("store lock"), new);
+        drop(old);
+        self.forget_progress();
+        self.ready.lock().expect("ready lock").clear();
+        *self.index.write().expect("index lock") = Index::with_roots(Vec::new());
+        *self.marks.lock().expect("marks lock") = Marks::load(seura);
+        *self.new_photos.lock().expect("new photos lock") = NewPhotos::default();
+        *self.copied.lock().expect("copied lock") = None;
+        *self.unsaved_details.lock().expect("unsaved lock") = None;
+        *history = History::default();
+        crate::menu::history_changed(app, None, None);
+        drop(history);
+        drop(_scanning);
+        // For the folders the Welcome screen adds.
+        self.start_watching(app);
+        Ok(())
+    }
+
     /// Forgets the thumbnails counted for workers that have stopped, so
     /// their unfinished jobs don't hold the progress bar back. The caller
     /// queues the library again for the new workers.
@@ -1154,10 +1236,15 @@ impl Library {
         )
     }
 
+    /// Saves the index in the cache; not one of a library with no folders,
+    /// so the Welcome screen writes nothing (SET-1).
     pub fn save(&self) {
         let index = self.index.read().expect("index lock");
-        // A failed snapshot only costs a full scan next launch.
-        let _ = index.save_snapshot(&self.store.read().expect("store lock").cache);
+        let cache = self.store.read().expect("store lock").cache.clone();
+        if index.worth_saving(&cache) {
+            // A failed snapshot only costs a full scan next launch.
+            let _ = index.save_snapshot(&cache);
+        }
     }
 
     /// Queues thumbnails for these photos behind whatever is on screen.

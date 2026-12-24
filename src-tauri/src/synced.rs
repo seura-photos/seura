@@ -65,6 +65,19 @@ impl Trashed {
         Ok(())
     }
 
+    /// Moves `paths` to the Recycle Bin or Trash in one operation, and notes
+    /// those that went, whatever the system said.
+    pub fn trash_all(&self, paths: &[PathBuf]) -> io::Result<()> {
+        let result = seura_library::move_all_to_trash(paths);
+        self.0.lock().expect("trashed lock").extend(
+            paths
+                .iter()
+                .filter(|path| std::fs::symlink_metadata(path).is_err())
+                .cloned(),
+        );
+        result
+    }
+
     /// Explains, if any of them was in a folder a cloud service syncs that
     /// hasn't been explained yet (FIL-1). The service is remembered in the
     /// settings, so it's said once.

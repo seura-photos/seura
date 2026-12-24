@@ -17,6 +17,9 @@ use tauri_specta::Event;
 #[derive(Clone, Debug, Serialize, Type, Event)]
 pub struct PresetsChanged;
 
+/// The presets' folder, in Seura's folder.
+pub const PRESETS_FOLDER: &str = "Presets";
+
 pub struct Presets {
     pub folder: PresetsFolder,
     /// Watches the folder once it exists, which may be only after the first
@@ -27,7 +30,7 @@ pub struct Presets {
 impl Presets {
     pub fn new(seura: &Path) -> Presets {
         Presets {
-            folder: PresetsFolder::new(seura.join("Presets")),
+            folder: PresetsFolder::new(seura.join(PRESETS_FOLDER)),
             watcher: Mutex::new(None),
         }
     }
@@ -48,6 +51,12 @@ impl Presets {
         };
         started.watch(&[self.folder.path().to_path_buf()]);
         *watcher = Some(started);
+    }
+
+    /// Stops watching the folder, before a full reset moves it to the Trash.
+    /// [`Presets::watch`] starts again.
+    pub fn stop_watching(&self) {
+        *self.watcher.lock().expect("presets watcher lock") = None;
     }
 
     /// What applying the preset `name` pastes, and the groups it changes
