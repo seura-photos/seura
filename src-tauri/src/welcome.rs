@@ -68,6 +68,18 @@ impl Welcome {
         }
     }
 
+    /// Shows the Welcome screen again, after a full reset (CLN-2).
+    pub fn start_again(&self) {
+        self.needed.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether the Welcome screen is showing, when nothing is written until
+    /// Get started (SET-1).
+    #[cfg(target_os = "macos")]
+    pub fn showing(&self) -> bool {
+        self.needed.load(Ordering::Relaxed)
+    }
+
     fn offer(list: &Mutex<Vec<PathBuf>>, path: PathBuf) -> Choice {
         let mut list = list.lock().expect("welcome lock");
         let id = match list.iter().position(|known| *known == path) {

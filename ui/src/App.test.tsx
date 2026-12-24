@@ -109,6 +109,7 @@ vi.mock("./bindings", () => ({
     setThumbnailSize: vi.fn(() => Promise.resolve({ status: "ok", data: null })),
     showThumbnails: vi.fn(() => Promise.resolve()),
     photosChosen: vi.fn(() => Promise.resolve(null)),
+    libraryShowing: vi.fn(() => Promise.resolve(null)),
     reviewCounts: vi.fn(() => Promise.resolve({ rated: 0, edited: 0, tagged: 0 })),
     downloadAhead: vi.fn(() => Promise.resolve(null)),
     newPhotos: mocks.newPhotos,

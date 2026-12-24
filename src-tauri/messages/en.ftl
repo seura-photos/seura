@@ -26,6 +26,7 @@ menu-presets = Presets
 menu-no-presets = No Presets
 menu-open-in-default-app = Open in Default App
 menu-move-to-trash = Move to Trash…
+menu-clean-up = Clean Up…
 menu-close-window = Close Window
 menu-edit = Edit
 menu-undo = Undo

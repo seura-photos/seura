@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use seura_library::{
-    Action, ApplyEdits, Change, ChangeReport, Filter, FolderId, History, Index, Marks, NewPhotos,
-    Outcome, PhotoId, Problem, SWEEP_AFTER, Scope, SettingsFile, Settled, ThumbnailCache,
-    ThumbnailWorkers, UndoReport, Watcher, move_to_trash,
+    Action, ApplyEdits, Change, ChangeReport, CleanupReport, CleanupScope, Filter, FolderId,
+    History, Index, Marks, NewPhotos, Outcome, PhotoId, Problem, SWEEP_AFTER, Scope, Settings,
+    SettingsFile, Settled, ThumbnailCache, ThumbnailWorkers, UndoReport, Watcher, move_to_trash,
 };
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
@@ -41,7 +41,7 @@ pub struct Library {
     /// Enhance's downloads, one at a time (BRW-10).
     downloads: Downloads,
     /// Where the cache is, and the workers filling it; replaced together
-    /// when the cache moves.
+    /// when the cache moves. Taken after the index's lock, never before it.
     store: RwLock<Store>,
     /// Thumbnails finished since the UI was last told, sent together by
     /// [`Library::send_thumbnails`]: one event per thumbnail flooded the UI
@@ -69,14 +69,17 @@ struct Store {
 
 impl Store {
     fn open<R: Runtime>(app: &AppHandle<R>, cache: &Path) -> Store {
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1));
         let handle = app.clone();
+        Store::start(cache, move |id, outcome| finished(&handle, id, outcome))
+    }
+
+    /// `done` is called on a worker thread when a thumbnail job ends.
+    fn start(cache: &Path, done: impl Fn(PhotoId, Outcome) + Send + Sync + 'static) -> Store {
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1));
         // Edited photos' thumbnails show their edits (BRW-1).
         let thumbnails = ThumbnailCache::new(cache)
             .with_edits(ApplyEdits(std::sync::Arc::new(crate::gpu::apply_edits)));
-        let workers = ThumbnailWorkers::start(thumbnails, threads, move |id, outcome| {
-            finished(&handle, id, outcome);
-        });
+        let workers = ThumbnailWorkers::start(thumbnails, threads, done);
         Store {
             cache: cache.to_path_buf(),
             thumbnails: ThumbnailCache::new(cache),
@@ -202,6 +205,22 @@ const PROGRESS_INTERVAL: Duration = Duration::from_millis(250);
 /// The settings file, as the app holds it (SET-3).
 pub struct AppSettings(pub Mutex<SettingsFile>);
 
+impl AppSettings {
+    /// Settings as on a first run, in memory only until Get started saves
+    /// them (CLN-2, SET-1), with the caches still to tidy at a later launch
+    /// (decision 0013). Settings that couldn't be read are gone too, so
+    /// changes are saved again.
+    pub fn start_again(&self, seura: &Path, leftover_caches: Vec<PathBuf>) {
+        *self.0.lock().expect("settings lock") = SettingsFile::new(
+            seura,
+            Settings {
+                leftover_caches,
+                ..Settings::default()
+            },
+        );
+    }
+}
+
 impl EnhanceReport {
     fn add(&mut self, report: &ChangeReport) {
         for (_, problem) in &report.problems {
@@ -236,6 +255,10 @@ impl Library {
         let snapshot = Index::load_snapshot(cache).filter(|index| index.roots() == folders);
         let compare_launch = snapshot.is_some();
         let index = snapshot.unwrap_or_else(|| Index::with_roots(folders));
+        Library::with(index, Store::open(app, cache), compare_launch, seura)
+    }
+
+    fn with(index: Index, store: Store, compare_launch: bool, seura: &Path) -> Library {
         Library {
             index: RwLock::new(index),
             new_photos: Mutex::new(NewPhotos::default()),
@@ -244,7 +267,7 @@ impl Library {
             progress: Mutex::new(Progress::default()),
             watcher: Mutex::new(None),
             downloads: Downloads::default(),
-            store: RwLock::new(Store::open(app, cache)),
+            store: RwLock::new(store),
             ready: Mutex::new(Vec::new()),
             history: Mutex::new(History::default()),
             copied: Mutex::new(None),
@@ -839,6 +862,85 @@ impl Library {
         clear();
     }
 
+    /// Removes the edit files a scope covers (CLN-2, CLN-4), then saves the
+    /// index and tells the UI. Clean up isn't undone with Ctrl+Z, since the
+    /// files can be put back from the Recycle Bin or Trash; the changes
+    /// before it aren't either, as they were to files now gone. When only
+    /// orphans went, no photo changed, so those still are (BRW-11).
+    pub fn clean_up<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        scope: &CleanupScope,
+        trash_all: &dyn Fn(&[PathBuf]) -> std::io::Result<()>,
+    ) -> CleanupReport {
+        let report = {
+            // One write at a time, as with the Library's changes.
+            let mut history = self.history.lock().expect("history lock");
+            let report = Index::clean_up(&self.index, scope, trash_all);
+            if report.photos > 0 {
+                *history = History::default();
+                crate::menu::history_changed(app, None, None);
+            }
+            report
+        };
+        if report.photos > 0 {
+            self.save();
+            // Edited photos' thumbnails show them unedited again.
+            self.queue_all(app);
+            let _ = LibraryChanged.emit(app);
+        }
+        report
+    }
+
+    /// Forgets the whole library, for a full reset (CLN-2): no folders, no
+    /// marks, nothing to undo or paste, and the cache back in its default
+    /// place, where nothing is written yet. `trash` first moves Seura's own
+    /// files to the Trash, while nothing here can write them again; if it
+    /// fails, nothing is forgotten.
+    pub fn forget<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        seura: &Path,
+        trash: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.downloads.stop();
+        let _scanning = self.scanning.lock().expect("scan lock");
+        let mut history = self.history.lock().expect("history lock");
+        trash()?;
+        *self.watcher.lock().expect("watcher lock") = None;
+        self.empty_into(Store::open(app, &crate::locations::default_cache(seura)));
+        self.ready.lock().expect("ready lock").clear();
+        *self.marks.lock().expect("marks lock") = Marks::load(seura);
+        *self.new_photos.lock().expect("new photos lock") = NewPhotos::default();
+        *self.copied.lock().expect("copied lock") = None;
+        *self.unsaved_details.lock().expect("unsaved lock") = None;
+        *history = History::default();
+        crate::menu::history_changed(app, None, None);
+        drop(history);
+        drop(_scanning);
+        // For the folders the Welcome screen adds.
+        self.start_watching(app);
+        Ok(())
+    }
+
+    /// Empties the index and puts `new` in the old store's place, as one step
+    /// under the index's lock. Thumbnails are queued under it too (see
+    /// [`Library::queue`]), so photos of the old library only ever reach the
+    /// old workers, which have stopped when this returns: nothing writes a
+    /// thumbnail of theirs afterwards, in the old cache or the new.
+    fn empty_into(&self, new: Store) {
+        let old = {
+            let mut index = self.index.write().expect("index lock");
+            let old = std::mem::replace(&mut *self.store.write().expect("store lock"), new);
+            *index = Index::with_roots(Vec::new());
+            old
+        };
+        // As in move_cache, once the locks are released: a worker finishing
+        // a job takes both.
+        drop(old);
+        self.forget_progress();
+    }
+
     /// Forgets the thumbnails counted for workers that have stopped, so
     /// their unfinished jobs don't hold the progress bar back. The caller
     /// queues the library again for the new workers.
@@ -846,29 +948,36 @@ impl Library {
         self.progress.lock().expect("progress lock").total = 0;
     }
 
-    /// The photos now on screen: their thumbnails are made first (LIB-3).
-    pub fn show(&self, jobs: Vec<seura_library::Job>) {
-        let added = self.store.read().expect("store lock").workers.show(jobs);
+    /// Queues thumbnails for the photos `photos` picks. The index stays
+    /// locked until the workers have them, so a full reset can't come in
+    /// between and leave its new workers with photos of the old library.
+    fn queue(
+        &self,
+        photos: impl FnOnce(&Index) -> Vec<PhotoId>,
+        add: impl FnOnce(&ThumbnailWorkers, Vec<seura_library::Job>) -> usize,
+    ) {
+        let index = self.index.read().expect("index lock");
+        let jobs = photos(&index)
+            .into_iter()
+            .filter_map(|id| index.thumbnail_job(id))
+            .collect();
+        let added = add(&self.store.read().expect("store lock").workers, jobs);
         self.progress.lock().expect("progress lock").total += added;
+    }
+
+    /// The photos now on screen: their thumbnails are made first (LIB-3).
+    pub fn show(&self, ids: Vec<PhotoId>) {
+        self.queue(|_| ids, ThumbnailWorkers::show);
     }
 
     /// Queues thumbnails for every photo in the library, behind whatever is
     /// on screen, so the whole library is ready to browse (LIB-3, PRF-3).
     /// Thumbnails already in the cache are skipped almost at once.
     pub fn queue_all<R: Runtime>(&self, app: &AppHandle<R>) {
-        let index = self.index.read().expect("index lock");
-        let jobs: Vec<_> = index
-            .photo_ids()
-            .filter_map(|id| index.thumbnail_job(id))
-            .collect();
-        drop(index);
-        let added = self
-            .store
-            .read()
-            .expect("store lock")
-            .workers
-            .queue_background(jobs);
-        self.progress.lock().expect("progress lock").total += added;
+        self.queue(
+            |index| index.photo_ids().collect(),
+            ThumbnailWorkers::queue_background,
+        );
         self.send_progress(app, true);
     }
 
@@ -1154,33 +1263,28 @@ impl Library {
         )
     }
 
+    /// Saves the index in the cache; not one of a library with no folders,
+    /// so the Welcome screen writes nothing (SET-1).
     pub fn save(&self) {
         let index = self.index.read().expect("index lock");
-        // A failed snapshot only costs a full scan next launch.
-        let _ = index.save_snapshot(&self.store.read().expect("store lock").cache);
+        let cache = self.store.read().expect("store lock").cache.clone();
+        if index.worth_saving(&cache) {
+            // A failed snapshot only costs a full scan next launch.
+            let _ = index.save_snapshot(&cache);
+        }
     }
 
     /// Queues thumbnails for these photos behind whatever is on screen.
-    pub fn queue_photos(&self, jobs: Vec<seura_library::Job>) {
-        let added = self
-            .store
-            .read()
-            .expect("store lock")
-            .workers
-            .queue_background(jobs);
-        self.progress.lock().expect("progress lock").total += added;
+    pub fn queue_photos(&self, ids: Vec<PhotoId>) {
+        self.queue(|_| ids, ThumbnailWorkers::queue_background);
     }
 
     /// Queues thumbnails for a folder's photos behind whatever is on screen.
     pub fn queue_folder(&self, folder: FolderId) {
-        let index = self.index.read().expect("index lock");
-        let jobs = index
-            .query(Scope::Folder(folder), &Filter::default())
-            .into_iter()
-            .filter_map(|id| index.thumbnail_job(id))
-            .collect();
-        drop(index);
-        self.queue_photos(jobs);
+        self.queue(
+            |index| index.query(Scope::Folder(folder), &Filter::default()),
+            ThumbnailWorkers::queue_background,
+        );
     }
 }
 
@@ -1214,4 +1318,59 @@ fn finished<R: Runtime>(app: &AppHandle<R>, id: PhotoId, outcome: Outcome) {
             needs_codec: outcome == Outcome::NeedsCodec,
             failed: matches!(outcome, Outcome::Failed(_)),
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// The grid asks for thumbnails at any moment, also during a full reset.
+    /// Photos of the library that's going must never reach the new workers,
+    /// which would write them in the cache the reset has just removed.
+    #[test]
+    fn a_reset_gives_the_new_workers_no_photo_of_the_old_library_cln_2() {
+        let home = tempfile::tempdir().unwrap();
+        let photos = home.path().join("Photos");
+        std::fs::create_dir(&photos).unwrap();
+        for n in 0..20 {
+            // Enough of a JPEG for the scan. The workers can't decode it, but
+            // report it all the same.
+            std::fs::write(photos.join(format!("{n}.jpg")), [0xFF, 0xD8, 0xFF, 0xE1]).unwrap();
+        }
+        for _ in 0..50 {
+            let index = RwLock::new(Index::with_roots(vec![photos.clone()]));
+            Index::scan_shared(&index, &photos, &photos);
+            let index = index.into_inner().unwrap();
+            let ids: Vec<PhotoId> = index.photo_ids().collect();
+            assert_eq!(ids.len(), 20);
+            let old = Store::start(&home.path().join("old"), |_, _| {});
+            let library = Library::with(index, old, false, home.path());
+
+            let reached = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&reached);
+            let new = Store::start(&home.path().join("new"), move |_, _| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+            let stop = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| {
+                        while !stop.load(Ordering::SeqCst) {
+                            library.show(ids.clone());
+                        }
+                    });
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                library.empty_into(new);
+                std::thread::sleep(Duration::from_millis(2));
+                stop.store(true, Ordering::SeqCst);
+            });
+            // Waits for the new workers, so every job they had is counted.
+            drop(library);
+            assert_eq!(reached.load(Ordering::SeqCst), 0);
+        }
+    }
 }

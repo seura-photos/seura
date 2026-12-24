@@ -73,4 +73,13 @@ describe("Explaining a cloud service's deletion notice (FIL-1)", () => {
     useStore.getState().say("Copied the edits of A.jpg.");
     expect(useStore.getState().notice).toBe("Copied the edits of A.jpg.");
   });
+
+  it("after Clean up adds only the service's part, since Clean up says the rest", () => {
+    expect(deletionText(explained("cleanUp", 6))).toBe(
+      "OneDrive may say files were deleted; your photos aren't affected.",
+    );
+    expect(deletionText(explained("cleanUp", 1))).toBe(
+      "OneDrive may say a file was deleted; your photos aren't affected.",
+    );
+  });
 });

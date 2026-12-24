@@ -53,7 +53,12 @@ button {
   flex: none;
 }
 
-:focus-visible {
+/* The Mac's web view doesn't count a focus Seura moves after a click as
+   :focus-visible (focusRing.ts). `:where` keeps these as easy to override as
+   the first. */
+:focus-visible,
+:where(:root[data-keys]) :focus,
+:where(:root[data-mac] .dialog :is(button, input, select, textarea)):focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
@@ -644,7 +649,8 @@ button {
 }
 
 .menu-item:hover,
-.menu-item:focus-visible {
+.menu-item:focus-visible,
+:where(:root[data-keys]) .menu-item:focus {
   background: var(--color-accent-subtle);
 }
 
@@ -783,9 +789,79 @@ button {
   max-height: calc(100% - 2rem);
 }
 
+.settings-dialog .dialog-title {
+  margin-bottom: 1rem;
+}
+
 .settings-dialog .settings-page {
   min-height: 0;
   overflow-y: auto;
+}
+
+/* It has the focus only while it works, when nothing in it can be chosen. */
+.cleanup-dialog:focus-visible {
+  outline: none;
+}
+
+/* Clean up (wireframes, "Clean up"): scrolls in a short window or with large
+   text, like Export. */
+.cleanup-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  overflow-y: auto;
+}
+
+.cleanup-group {
+  min-width: 0;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: 0;
+}
+
+/* A choice the scope doesn't offer looks off, words and all. */
+.cleanup-group label:has(input:disabled) {
+  opacity: 0.6;
+}
+
+.cleanup-under {
+  margin-left: 1.5rem;
+}
+
+.cleanup-folder {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Its height holds two lines, so choosing doesn't move the buttons much. */
+/* The preview and the main button keep room for the most they could say, in
+   the same place but not seen, so nothing moves as boxes are ticked. */
+.cleanup-preview,
+.cleanup-confirm {
+  display: grid;
+}
+
+.cleanup-preview > *,
+.cleanup-confirm > * {
+  grid-area: 1 / 1;
+}
+
+.cleanup-preview > .unseen,
+.cleanup-confirm > .unseen {
+  visibility: hidden;
+}
+
+.cleanup-preview {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.cleanup-actions {
+  flex-wrap: wrap;
+}
+
+.cleanup-export {
+  margin-right: auto;
 }
 
 /* The whole window, not just the page's height: nothing above it has a
@@ -961,6 +1037,24 @@ button {
   font-size: 0.875em;
 }
 
+/* The note, or what a custom size needs, in the same place. */
+.export-size-notes {
+  display: grid;
+}
+
+.export-size-notes > p {
+  grid-area: 1 / 1;
+}
+
+.export-size-notes > .unseen {
+  visibility: hidden;
+}
+
+.dialog p.export-size-note.wrong,
+.settings-window p.export-size-note.wrong {
+  color: var(--color-danger);
+}
+
 .paste-groups {
   margin-top: 1rem;
 }
@@ -971,8 +1065,7 @@ button {
   font-size: 0.875em;
 }
 
-.dialog p.export-hint,
-.settings-window p.export-hint {
+.dialog p.export-hint {
   margin: 0.25rem 0 0;
   color: var(--color-danger);
   font-size: 0.875em;

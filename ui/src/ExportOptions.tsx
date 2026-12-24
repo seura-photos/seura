@@ -34,6 +34,8 @@ export function ExportOptions({ initial, onChange }: Props) {
 
   const longEdge = size === "original" ? null : size === "custom" ? customEdge(custom) : size;
   const sizeUsable = size !== "custom" || longEdge !== null;
+  // Wrong only once something is typed: an empty field is just not filled in.
+  const sizeWrong = !sizeUsable && custom.trim() !== "";
 
   // Told of each change, not of what the controls start from.
   const started = useRef(false);
@@ -118,23 +120,34 @@ export function ExportOptions({ initial, onChange }: Props) {
               type="text"
               inputMode="numeric"
               aria-label={t("export-size-custom-pixels")}
-              aria-invalid={size === "custom" && !sizeUsable}
-              aria-describedby={`${id}-custom-hint`}
+              aria-invalid={sizeWrong}
+              aria-describedby={sizeUsable ? undefined : `${id}-custom-hint`}
               value={custom}
-              onFocus={() => setSize("custom")}
-              onChange={(event) => setCustom(event.target.value)}
+              // Clicking or typing chooses it; Tab only passes through.
+              onClick={() => setSize("custom")}
+              onChange={(event) => {
+                setCustom(event.target.value);
+                setSize("custom");
+              }}
             />
             <span>{t("export-size-px")}</span>
           </div>
-          {/* Always shown, so choosing a size doesn't move what's below (Nevada, 2026-11-04). */}
-          <p id={`${id}-size-note`} className="export-size-note">
-            {t("export-size-note")}
-          </p>
-          {size === "custom" && !sizeUsable && (
-            <p id={`${id}-custom-hint`} className="export-hint">
+          {/* One place for both, as tall as the taller, so nothing below moves
+              whatever is chosen or typed (Nevada, 2026-11-04 and 2026-12-23). */}
+          <div className="export-size-notes">
+            <p
+              id={`${id}-size-note`}
+              className={sizeUsable ? "export-size-note" : "export-size-note unseen"}
+            >
+              {t("export-size-note")}
+            </p>
+            <p
+              id={`${id}-custom-hint`}
+              className={`export-size-note${sizeWrong ? " wrong" : ""}${sizeUsable ? " unseen" : ""}`}
+            >
               {t("export-size-custom-hint", { min: MIN_LONG_EDGE })}
             </p>
-          )}
+          </div>
         </fieldset>
       </div>
 

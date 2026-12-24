@@ -131,14 +131,26 @@ describe("Export (EXP-1 to EXP-6)", () => {
   it("takes a custom long edge from 16 up, and says what's wrong otherwise (EXP-2)", async () => {
     await open([1]);
     const field = screen.getByRole("textbox", { name: "Custom maximum long edge, in pixels" });
-    fireEvent.focus(field);
+    const hint = screen.getByText("Enter a whole number of pixels, 16 or more.");
+    const note = screen.getByText(/^Photos smaller than the limit/);
+    const shown = (element: HTMLElement) => !element.classList.contains("unseen");
+    // Tab passes through without choosing it, or asking for anything.
+    act(() => field.focus());
+    expect(button("Export").disabled).toBe(false);
+    expect([shown(note), shown(hint)]).toEqual([true, false]);
+    // Chosen but still empty isn't a mistake yet.
+    fireEvent.click(field);
     expect(button("Export").disabled).toBe(true);
+    expect([shown(note), shown(hint)]).toEqual([false, true]);
+    expect(hint.classList.contains("wrong")).toBe(false);
+    expect(field.getAttribute("aria-invalid")).toBe("false");
     fireEvent.change(field, { target: { value: "15" } });
     expect(button("Export").disabled).toBe(true);
-    expect(screen.getByText("Enter a whole number of pixels, 16 or more.")).toBeTruthy();
+    expect(hint.classList.contains("wrong")).toBe(true);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
     fireEvent.change(field, { target: { value: "16" } });
     expect(button("Export").disabled).toBe(false);
-    expect(screen.queryByText(/whole number/)).toBeNull();
+    expect([shown(note), shown(hint)]).toEqual([true, false]);
     fireEvent.click(button("Export"));
     await waitFor(() => expect(mocks.exportPhotos).toHaveBeenCalled());
     expect(mocks.exportPhotos.mock.calls[0]?.[1]).toMatchObject({ longEdge: 16 });

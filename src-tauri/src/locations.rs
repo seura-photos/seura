@@ -91,7 +91,6 @@ pub fn rename_old_default_cache(seura: &Path, settings: &mut Settings) -> bool {
 /// The web view's own data folder, inside the cache so it's visible, movable
 /// with the cache, and safe to delete. Only WebView2 (Windows) honors it;
 /// WKWebView (macOS) runs with a non-persistent store instead (decision 0013).
-#[cfg(any(target_os = "windows", test))]
 pub fn web_view_folder(cache: &Path) -> PathBuf {
     cache.join(WEB_VIEW_FOLDER)
 }

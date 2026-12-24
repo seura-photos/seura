@@ -9,9 +9,12 @@
 //! as it is, and the report says so. An edit file that's only in the cloud
 //! is read first, which downloads it, so it reaches the Recycle Bin like the
 //! others rather than only the service's own deleted items (Nevada,
-//! 2026-12-04).
+//! 2026-12-04). One on a drive that isn't connected (LIB-6) is left too.
+//!
+//! The disk is read without holding the index's lock, so browsing goes on
+//! meanwhile.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,7 +23,7 @@ use std::sync::RwLock;
 use seura_edit::edit_file_path;
 
 use crate::index::{EditFileState, Filter, FolderId, Index, PhotoId, Scope};
-use crate::platform::{has_trash, is_placeholder, trash_refused};
+use crate::platform::{can_add_files, has_trash, is_placeholder, is_skipped, trash_refused};
 
 /// What every edit file's name ends with (edit format, "Files").
 const EDIT_FILE_SUFFIX: &str = ".seura.json";
@@ -28,30 +31,35 @@ const EDIT_FILE_SUFFIX: &str = ".seura.json";
 /// Which edit files Clean up looks at (CLN-1).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CleanupScope {
-    /// The edit files of a library folder's photos, and of its subfolders'
-    /// photos if asked.
+    /// The edit files in a library folder, and in its subfolders if asked,
+    /// orphans included.
     Folder { folder: PathBuf, subfolders: bool },
-    /// The edit files of every photo in the library.
+    /// Every edit file in the library, orphans included.
     Library,
     /// Edit files anywhere in the library whose photo is gone: no file of
-    /// the name they're for is beside them.
+    /// the name they're for is beside them. Often in folders with no photos
+    /// left, which the index doesn't have.
     Orphans,
 }
 
 /// An edit file Clean up would remove.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CleanupTarget {
-    pub path: PathBuf,
+struct Target {
+    path: PathBuf,
     /// The photo it belongs to; `None` for an orphan.
-    pub photo: Option<PhotoId>,
-    pub folder: FolderId,
-    pub size: u64,
+    photo: Option<PhotoId>,
 }
 
 /// What Clean up would remove, for the preview (CLN-3).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CleanupPreview {
+    /// Every edit file that would go, orphans included.
     pub edit_files: usize,
+    /// Of those, the ones whose photo is gone.
+    pub orphans: usize,
+    /// Edit files on drives that aren't connected, which would be left:
+    /// not in `edit_files`. Orphans there aren't known, so aren't counted.
+    pub not_connected: usize,
     /// Their size in bytes.
     pub size: u64,
     /// Photos that would lose edits, tags or a rating.
@@ -70,6 +78,8 @@ pub enum CleanupProblem {
     /// On the Mac, it's in a file provider's folder, such as OneDrive's,
     /// where macOS refuses to move it to the Trash for Seura (#112).
     FileProvider,
+    /// Its drive isn't connected (LIB-6).
+    NotConnected,
     /// It couldn't be downloaded, or the system didn't move it, with its
     /// reason when it gave one.
     Failed(String),
@@ -80,6 +90,8 @@ pub enum CleanupProblem {
 pub struct CleanupReport {
     /// Edit files moved to the Recycle Bin or Trash.
     pub removed: usize,
+    /// Of those, the ones that belonged to a photo in the library.
+    pub photos: usize,
     /// Edit files left where they were, and why.
     pub left: Vec<(PathBuf, CleanupProblem)>,
 }
@@ -90,108 +102,187 @@ fn photo_name(name: &str) -> Option<&str> {
         .filter(|photo| !photo.is_empty())
 }
 
-impl Index {
-    /// The library folders a scope covers. A folder that isn't in the
-    /// library covers nothing.
-    fn cleanup_folders(&self, scope: &CleanupScope) -> Vec<FolderId> {
-        match scope {
-            CleanupScope::Folder { folder, subfolders } => {
-                // As the index spells it, or another way to the same folder,
-                // such as macOS's /var for /private/var.
-                let id = self.folder_id(folder).or_else(|| {
-                    crate::index::normalize(folder)
-                        .ok()
-                        .and_then(|folder| self.folder_id(&folder))
-                });
-                let Some(id) = id else {
-                    return Vec::new();
-                };
-                let Some(chosen) = self.folder(id).map(|folder| folder.path.clone()) else {
-                    return Vec::new();
-                };
-                if !subfolders {
-                    return vec![id];
-                }
-                self.folders()
-                    .filter(|(_, folder)| folder.path.starts_with(&chosen))
-                    .map(|(id, _)| id)
-                    .collect()
-            }
-            CleanupScope::Library | CleanupScope::Orphans => {
-                self.folders().map(|(id, _)| id).collect()
-            }
+/// What a scope covers, taken from the index at one moment, so the disk can
+/// be read without its lock.
+struct Plan {
+    /// The library folders.
+    roots: Vec<PathBuf>,
+    /// The folders to look for orphans in, and whether in their subfolders.
+    starts: Vec<(PathBuf, bool)>,
+    /// The photos covered: none when only orphans are.
+    photos: Vec<Covered>,
+    /// The indexed folders that are read-only (TAG-7), or aren't.
+    read_only: HashMap<PathBuf, bool>,
+}
+
+/// A photo a scope covers, as the index has it.
+struct Covered {
+    id: PhotoId,
+    edit_file: PathBuf,
+    state: EditFileState,
+    size: u64,
+    /// It has edits, tags or a rating, or its edit file can't be read.
+    loses: bool,
+}
+
+impl Plan {
+    /// The library folder a path is in.
+    fn root(&self, path: &Path) -> Option<&Path> {
+        self.roots
+            .iter()
+            .find(|root| path.starts_with(root))
+            .map(PathBuf::as_path)
+    }
+
+    /// The library folders whose drives are connected now.
+    fn connected(&self) -> HashSet<&Path> {
+        self.roots
+            .iter()
+            .filter(|root| root.is_dir())
+            .map(PathBuf::as_path)
+            .collect()
+    }
+
+    /// Why an edit file can't be seen: its drive went, or the system says
+    /// so. `None` when it's simply not there any more.
+    fn why_unseen(&self, path: &Path, error: &io::Error) -> Option<CleanupProblem> {
+        if !self.root(path).is_some_and(Path::is_dir) {
+            Some(CleanupProblem::NotConnected)
+        } else if error.kind() == io::ErrorKind::NotFound {
+            None
+        } else {
+            Some(CleanupProblem::Failed(error.to_string()))
         }
     }
 
-    /// What Clean up would remove, from the index alone, so it's quick enough
-    /// to follow every change of choice. Orphans aren't in the index, so for
-    /// that scope this lists their folders on disk.
-    pub fn cleanup_preview(&self, scope: &CleanupScope) -> CleanupPreview {
-        let mut preview = CleanupPreview::default();
-        if *scope == CleanupScope::Orphans {
-            for target in self.cleanup_targets(scope) {
-                preview.edit_files += 1;
-                preview.size += target.size;
+    /// The orphans in the folders covered, as they are on disk now. Folders
+    /// the scan passes over, such as hidden ones, aren't looked in.
+    fn orphans(&self) -> Vec<(PathBuf, u64)> {
+        let mut orphans = Vec::new();
+        for (start, subfolders) in &self.starts {
+            let mut pending = vec![start.clone()];
+            while let Some(folder) = pending.pop() {
+                let inside = orphans_in(&folder, &mut orphans);
+                if *subfolders {
+                    pending.extend(inside);
+                }
             }
-            return preview;
         }
-        for folder in self.cleanup_folders(scope) {
-            for id in self.query(Scope::Folder(folder), &Filter::default()) {
-                let Some(photo) = self.photo(id) else {
+        orphans
+    }
+}
+
+impl Index {
+    /// The folder chosen, as the index spells it, or another way to the same
+    /// folder, such as macOS's /var for /private/var. `None` unless it's a
+    /// library folder or inside one: never one above them, or beside them.
+    fn cleanup_folder(&self, folder: &Path) -> Option<PathBuf> {
+        let inside = |folder: &Path| self.roots().iter().any(|root| folder.starts_with(root));
+        let indexed = |folder: &Path| {
+            inside(folder)
+                && self
+                    .folders()
+                    .any(|(_, other)| other.path.starts_with(folder))
+        };
+        if indexed(folder) {
+            return Some(folder.to_path_buf());
+        }
+        crate::index::normalize(folder)
+            .ok()
+            .filter(|folder| inside(folder))
+            .or_else(|| inside(folder).then(|| folder.to_path_buf()))
+    }
+
+    fn cleanup_plan(&self, scope: &CleanupScope) -> Plan {
+        let starts: Vec<(PathBuf, bool)> = match scope {
+            CleanupScope::Folder { folder, subfolders } => self
+                .cleanup_folder(folder)
+                .map(|folder| (folder, *subfolders))
+                .into_iter()
+                .collect(),
+            CleanupScope::Library | CleanupScope::Orphans => self
+                .roots()
+                .iter()
+                .map(|root| (root.clone(), true))
+                .collect(),
+        };
+        let mut photos = Vec::new();
+        let mut read_only = HashMap::new();
+        // Matched by path: a folder whose photos are all in its subfolders
+        // may not be the one that has them.
+        let covered: Vec<FolderId> = self
+            .folders()
+            .filter(|(_, folder)| {
+                starts.iter().any(|(start, subfolders)| {
+                    folder.path == *start || (*subfolders && folder.path.starts_with(start))
+                })
+            })
+            .map(|(id, _)| id)
+            .collect();
+        for id in covered {
+            if let Some(folder) = self.folder(id) {
+                read_only.insert(folder.path.clone(), folder.read_only);
+            }
+            if *scope == CleanupScope::Orphans {
+                continue;
+            }
+            for id in self.query(Scope::Folder(id), &Filter::default()) {
+                let (Some(photo), Some(path)) = (self.photo(id), self.path(id)) else {
                     continue;
                 };
-                if photo.edit_file == EditFileState::None {
-                    continue;
-                }
-                preview.edit_files += 1;
-                preview.size += photo.edit_file_stamp.map_or(0, |(size, _)| size);
-                let edited = photo.edit_file == EditFileState::Read { edited: true };
-                if edited
-                    || photo.edit_file == EditFileState::Unreadable
-                    || photo.rating > 0
-                    || !photo.tags.is_empty()
-                {
-                    preview.photos_losing += 1;
-                }
-                if edited {
-                    preview.edited.push(id);
-                }
+                photos.push(Covered {
+                    id,
+                    edit_file: edit_file_path(&path),
+                    state: photo.edit_file,
+                    size: photo.edit_file_stamp.map_or(0, |(size, _)| size),
+                    loses: matches!(
+                        photo.edit_file,
+                        EditFileState::Read { edited: true } | EditFileState::Unreadable
+                    ) || photo.rating > 0
+                        || !photo.tags.is_empty(),
+                });
             }
+        }
+        Plan {
+            roots: self.roots().to_vec(),
+            starts,
+            photos,
+            read_only,
+        }
+    }
+
+    /// What Clean up would remove: photos' edit files from the index, and
+    /// orphans, which aren't in it, from the disk.
+    pub fn cleanup_preview(index: &RwLock<Index>, scope: &CleanupScope) -> CleanupPreview {
+        let plan = index.read().expect("index lock").cleanup_plan(scope);
+        let connected = plan.connected();
+        let mut preview = CleanupPreview::default();
+        for photo in &plan.photos {
+            if photo.state == EditFileState::None {
+                continue;
+            }
+            if !plan
+                .root(&photo.edit_file)
+                .is_some_and(|root| connected.contains(root))
+            {
+                preview.not_connected += 1;
+                continue;
+            }
+            preview.edit_files += 1;
+            preview.size += photo.size;
+            if photo.loses {
+                preview.photos_losing += 1;
+            }
+            if photo.state == (EditFileState::Read { edited: true }) {
+                preview.edited.push(photo.id);
+            }
+        }
+        for (_, size) in plan.orphans() {
+            preview.edit_files += 1;
+            preview.orphans += 1;
+            preview.size += size;
         }
         preview
-    }
-
-    /// The edit files a scope covers, as they are on disk now: a photo's
-    /// edit file is listed if it's there, whatever the index last read.
-    /// Only regular files named like an edit file are ever listed.
-    pub fn cleanup_targets(&self, scope: &CleanupScope) -> Vec<CleanupTarget> {
-        let mut targets = Vec::new();
-        for folder in self.cleanup_folders(scope) {
-            let Some(path) = self.folder(folder).map(|folder| folder.path.clone()) else {
-                continue;
-            };
-            if *scope == CleanupScope::Orphans {
-                targets.extend(orphans_in(&path, folder));
-                continue;
-            }
-            for id in self.query(Scope::Folder(folder), &Filter::default()) {
-                let Some(photo) = self.path(id) else {
-                    continue;
-                };
-                let edit_file = edit_file_path(&photo);
-                if let Ok(metadata) = fs::symlink_metadata(&edit_file)
-                    && metadata.is_file()
-                {
-                    targets.push(CleanupTarget {
-                        path: edit_file,
-                        photo: Some(id),
-                        folder,
-                        size: metadata.len(),
-                    });
-                }
-            }
-        }
-        targets
     }
 
     /// Moves the edit files a scope covers to the Recycle Bin or Trash with
@@ -215,24 +306,49 @@ impl Index {
         trash_all: &dyn Fn(&[PathBuf]) -> io::Result<()>,
     ) -> CleanupReport {
         let mut report = CleanupReport::default();
-        let (targets, read_only) = {
-            let index = index.read().expect("index lock");
-            let targets = index.cleanup_targets(scope);
-            let read_only: HashMap<FolderId, bool> = targets
-                .iter()
-                .map(|target| {
-                    let read_only = index
-                        .folder(target.folder)
-                        .is_some_and(|folder| folder.read_only);
-                    (target.folder, read_only)
-                })
-                .collect();
-            (targets, read_only)
-        };
+        let plan = index.read().expect("index lock").cleanup_plan(scope);
+
+        // As they are on disk now: a photo's edit file goes if it's there,
+        // whatever the index last read.
+        let connected = plan.connected();
+        let mut targets = Vec::new();
+        for photo in &plan.photos {
+            let here = plan
+                .root(&photo.edit_file)
+                .is_some_and(|root| connected.contains(root));
+            let problem = if here {
+                match fs::symlink_metadata(&photo.edit_file) {
+                    Ok(metadata) => {
+                        if metadata.is_file() {
+                            targets.push(Target {
+                                path: photo.edit_file.clone(),
+                                photo: Some(photo.id),
+                            });
+                        }
+                        None
+                    }
+                    Err(error) => plan.why_unseen(&photo.edit_file, &error),
+                }
+            } else {
+                Some(CleanupProblem::NotConnected)
+            };
+            // Only of one the index knows is there.
+            if let Some(problem) = problem
+                && photo.state != EditFileState::None
+            {
+                report.left.push((photo.edit_file.clone(), problem));
+            }
+        }
+        targets.extend(
+            plan.orphans()
+                .into_iter()
+                .map(|(path, _)| Target { path, photo: None }),
+        );
 
         let mut chosen = Vec::new();
-        // Asked once per folder.
-        let mut trash_for: HashMap<FolderId, bool> = HashMap::new();
+        // Each asked once per folder.
+        let mut read_only = plan.read_only.clone();
+        let mut trash_for: HashMap<PathBuf, bool> = HashMap::new();
         for target in targets {
             // Never anything but an edit file, whatever listed it.
             let named_right = target
@@ -244,13 +360,16 @@ impl Index {
             if !named_right {
                 continue;
             }
-            if read_only.get(&target.folder).copied().unwrap_or(false) {
+            let folder = target.path.parent().unwrap_or(&target.path).to_path_buf();
+            if *read_only
+                .entry(folder.clone())
+                .or_insert_with(|| !can_add_files(&folder))
+            {
                 report.left.push((target.path, CleanupProblem::ReadOnly));
                 continue;
             }
-            let folder = target.path.parent().unwrap_or(&target.path).to_path_buf();
             if !*trash_for
-                .entry(target.folder)
+                .entry(folder.clone())
                 .or_insert_with(|| has_trash(&folder))
             {
                 report.left.push((target.path, CleanupProblem::NoTrash));
@@ -271,8 +390,13 @@ impl Index {
                         .push((target.path, CleanupProblem::Failed(error.to_string()))),
                 },
                 Ok(metadata) if metadata.is_file() => chosen.push(target),
-                // Gone already, or no longer a file: nothing to do.
-                _ => {}
+                // No longer a file: nothing to do.
+                Ok(_) => {}
+                Err(error) => {
+                    if let Some(problem) = plan.why_unseen(&target.path, &error) {
+                        report.left.push((target.path, problem));
+                    }
+                }
             }
         }
         if chosen.is_empty() {
@@ -282,59 +406,70 @@ impl Index {
         let paths: Vec<PathBuf> = chosen.iter().map(|target| target.path.clone()).collect();
         let result = trash_all(&paths);
 
-        let mut index = index.write().expect("index lock");
+        let mut gone = Vec::new();
         for target in chosen {
-            if fs::symlink_metadata(&target.path).is_ok() {
+            let problem = match fs::symlink_metadata(&target.path) {
                 // The system's words, when it said why; empty when it
                 // reported success but left the file where it was.
-                let reason = match &result {
+                Ok(_) => Some(CleanupProblem::Failed(match &result {
                     Err(error) => error.to_string(),
                     Ok(()) => String::new(),
-                };
-                report
-                    .left
-                    .push((target.path, CleanupProblem::Failed(reason)));
-                continue;
+                })),
+                // Not there because its drive went isn't removed.
+                Err(error) => plan.why_unseen(&target.path, &error),
+            };
+            match problem {
+                Some(problem) => report.left.push((target.path, problem)),
+                None => {
+                    report.removed += 1;
+                    gone.extend(target.photo);
+                }
             }
-            report.removed += 1;
-            if let Some(id) = target.photo {
-                index.set_edit_file(id, EditFileState::None, None, 0, &[]);
-            }
+        }
+        report.photos = gone.len();
+        let mut index = index.write().expect("index lock");
+        for id in gone {
+            index.set_edit_file(id, EditFileState::None, None, 0, &[]);
         }
         report
     }
 }
 
-/// The edit files in `folder` whose photo isn't beside them. A folder that
-/// can't be listed has none.
-fn orphans_in(folder: &Path, id: FolderId) -> Vec<CleanupTarget> {
+/// Adds the edit files in `folder` whose photo isn't beside them, and
+/// returns the folders in it. A folder that can't be listed has neither.
+/// What the scan passes over is passed over here: hidden files, such as the
+/// `._` files macOS leaves on other systems' drives, and links.
+fn orphans_in(folder: &Path, orphans: &mut Vec<(PathBuf, u64)>) -> Vec<PathBuf> {
+    let mut folders = Vec::new();
     let Ok(entries) = fs::read_dir(folder) else {
-        return Vec::new();
+        return folders;
     };
-    let mut orphans = Vec::new();
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(photo) = name.to_str().and_then(photo_name) else {
+        let (Some(name), Ok(metadata)) = (name.to_str(), entry.metadata()) else {
             continue;
         };
-        let Ok(metadata) = entry.metadata() else {
+        if metadata.file_type().is_symlink() || is_skipped(name, &metadata) {
+            continue;
+        }
+        if metadata.is_dir() {
+            folders.push(entry.path());
+            continue;
+        }
+        let Some(photo) = photo_name(name) else {
             continue;
         };
-        if !metadata.is_file() || entry.file_type().is_ok_and(|kind| kind.is_symlink()) {
-            continue;
+        // Any file of that name, photo or not, means it isn't an orphan, and
+        // so does not being able to tell.
+        let gone = matches!(
+            fs::symlink_metadata(folder.join(photo)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound
+        );
+        if metadata.is_file() && gone {
+            orphans.push((entry.path(), metadata.len()));
         }
-        // Any file of that name, photo or not, means it isn't an orphan.
-        if fs::symlink_metadata(folder.join(photo)).is_ok() {
-            continue;
-        }
-        orphans.push(CleanupTarget {
-            path: entry.path(),
-            photo: None,
-            folder: id,
-            size: metadata.len(),
-        });
     }
-    orphans
+    folders
 }
 
 #[cfg(test)]
@@ -415,6 +550,10 @@ mod tests {
             self.index.read().unwrap().roots()[0].clone()
         }
 
+        fn preview(&self, scope: &CleanupScope) -> CleanupPreview {
+            Index::cleanup_preview(&self.index, scope)
+        }
+
         fn clean_up(&self, scope: &CleanupScope, has_trash: bool) -> (CleanupReport, Vec<String>) {
             let sent = RefCell::new(Vec::new());
             let report = Index::clean_up_with(&self.index, scope, &|_| has_trash, &|paths| {
@@ -432,24 +571,42 @@ mod tests {
     }
 
     #[test]
-    fn a_folder_without_its_subfolders_loses_only_its_own_photos_edit_files() {
+    fn a_folder_with_photos_only_in_its_subfolders_covers_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = dir.path().join("2024/June/one.jpg");
+        jpeg(&photo);
+        rating(&photo, 3);
+        let mut index = Index::new();
+        index.add_root(dir.path()).unwrap();
+        let root = index.roots()[0].clone();
+        index.scan(&root);
+        let index = RwLock::new(index);
+        let preview = |subfolders| {
+            let folder = root.clone();
+            Index::cleanup_preview(&index, &CleanupScope::Folder { folder, subfolders }).edit_files
+        };
+        assert_eq!(preview(true), 1);
+        assert_eq!(preview(false), 0);
+    }
+
+    #[test]
+    fn a_folder_without_its_subfolders_loses_only_its_own_edit_files() {
         let library = library();
         let scope = CleanupScope::Folder {
             folder: library.a(),
             subfolders: false,
         };
-        let preview = library.index.read().unwrap().cleanup_preview(&scope);
-        assert_eq!(preview.edit_files, 1);
+        let preview = library.preview(&scope);
+        assert_eq!((preview.edit_files, preview.orphans), (2, 1));
         assert_eq!(preview.photos_losing, 1);
         assert!(preview.edited.is_empty());
 
         let (report, sent) = library.clean_up(&scope, true);
-        assert_eq!(report.removed, 1);
+        assert_eq!((report.removed, report.photos), (2, 1));
         assert!(report.left.is_empty(), "{report:?}");
-        assert_eq!(sent, ["one.jpg.seura.json"]);
-        // The orphan, the subfolder's edit file and the user's file stay.
+        assert_eq!(sent, ["gone.jpg.seura.json", "one.jpg.seura.json"]);
+        // The subfolder's edit file and the user's file stay.
         let a = library.a();
-        assert!(a.join("gone.jpg.seura.json").is_file());
         assert!(a.join("B/three.jpg.seura.json").is_file());
         assert!(a.join("notes.seura.json.txt").is_file());
         // The index forgets the rating.
@@ -463,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn with_subfolders_and_for_the_library_every_photo_s_edit_file_goes() {
+    fn with_subfolders_and_for_the_library_every_edit_file_goes_orphans_too() {
         for scope in [
             CleanupScope::Folder {
                 folder: library().a(),
@@ -479,20 +636,26 @@ mod tests {
                 },
                 other => other,
             };
-            assert_eq!(
-                library
-                    .index
-                    .read()
-                    .unwrap()
-                    .cleanup_preview(&scope)
-                    .photos_losing,
-                2
-            );
+            // Left when the photos were moved elsewhere: the index has no
+            // folder there.
+            let moved = library.a().join("Moved/2023");
+            fs::create_dir_all(&moved).unwrap();
+            fs::write(moved.join("away.jpg.seura.json"), b"{}").unwrap();
+            let preview = library.preview(&scope);
+            assert_eq!(preview.photos_losing, 2);
+            assert_eq!((preview.edit_files, preview.orphans), (4, 2));
             let (report, sent) = library.clean_up(&scope, true);
-            assert_eq!(report.removed, 2);
-            assert_eq!(sent, ["one.jpg.seura.json", "three.jpg.seura.json"]);
-            // Never the orphan: it isn't a photo's.
-            assert!(library.a().join("gone.jpg.seura.json").is_file());
+            assert_eq!((report.removed, report.photos), (4, 2));
+            assert_eq!(
+                sent,
+                [
+                    "away.jpg.seura.json",
+                    "gone.jpg.seura.json",
+                    "one.jpg.seura.json",
+                    "three.jpg.seura.json"
+                ]
+            );
+            assert!(library.a().join("notes.seura.json.txt").is_file());
         }
     }
 
@@ -502,20 +665,98 @@ mod tests {
         // An edit file beside a file that isn't a photo isn't an orphan.
         fs::write(library.a().join("readme.txt"), b"").unwrap();
         fs::write(library.a().join("readme.txt.seura.json"), b"{}").unwrap();
-        let preview = library
-            .index
-            .read()
-            .unwrap()
-            .cleanup_preview(&CleanupScope::Orphans);
-        assert_eq!(preview.edit_files, 1);
+        let preview = library.preview(&CleanupScope::Orphans);
+        assert_eq!((preview.edit_files, preview.orphans), (1, 1));
         assert_eq!(preview.size, 2);
         assert_eq!(preview.photos_losing, 0);
 
         let (report, sent) = library.clean_up(&CleanupScope::Orphans, true);
-        assert_eq!(report.removed, 1);
+        assert_eq!((report.removed, report.photos), (1, 0));
         assert_eq!(sent, ["gone.jpg.seura.json"]);
         assert!(library.a().join("one.jpg.seura.json").is_file());
         assert!(library.a().join("readme.txt.seura.json").is_file());
+    }
+
+    #[test]
+    fn orphans_are_found_in_folders_with_no_photos_left() {
+        let library = library();
+        let a = library.a();
+        for folder in ["Moved/2023", ".hidden"] {
+            fs::create_dir_all(a.join(folder)).unwrap();
+            fs::write(a.join(folder).join("away.jpg.seura.json"), b"{}").unwrap();
+        }
+        // What macOS leaves beside files on other systems' drives.
+        fs::write(a.join("Moved/._away.jpg.seura.json"), b"mac").unwrap();
+        // Scanning again drops the folders with no photos, as at launch.
+        library.index.write().unwrap().scan(&a);
+        assert!(
+            library
+                .index
+                .read()
+                .unwrap()
+                .folder_id(&a.join("Moved"))
+                .is_none()
+        );
+        assert_eq!(library.preview(&CleanupScope::Orphans).orphans, 2);
+        let (report, sent) = library.clean_up(&CleanupScope::Orphans, true);
+        assert_eq!(report.removed, 2);
+        assert_eq!(sent, ["away.jpg.seura.json", "gone.jpg.seura.json"]);
+        assert!(!a.join("Moved/2023/away.jpg.seura.json").exists());
+        assert!(a.join(".hidden/away.jpg.seura.json").is_file());
+        assert!(a.join("Moved/._away.jpg.seura.json").is_file());
+    }
+
+    #[test]
+    fn a_drive_that_isn_t_connected_is_counted_and_left_cln_3_cln_4() {
+        let library = library();
+        let a = library.a();
+        fs::rename(&a, library.dir.path().join("elsewhere")).unwrap();
+        let folder = CleanupScope::Folder {
+            folder: a.clone(),
+            subfolders: true,
+        };
+        for scope in [&CleanupScope::Library, &folder] {
+            let preview = library.preview(scope);
+            assert_eq!((preview.edit_files, preview.size), (0, 0));
+            assert_eq!(preview.photos_losing, 0);
+            assert_eq!(preview.not_connected, 2);
+            let (report, sent) = library.clean_up(scope, true);
+            assert_eq!(report.removed, 0);
+            assert!(sent.is_empty());
+            assert_eq!(report.left.len(), 2);
+            assert!(
+                report
+                    .left
+                    .iter()
+                    .all(|(_, problem)| *problem == CleanupProblem::NotConnected)
+            );
+        }
+        // The library still has the ratings, for when it's connected again.
+        let index = library.index.read().unwrap();
+        assert!(
+            index
+                .photo_ids()
+                .any(|id| index.photo(id).unwrap().rating == 3)
+        );
+    }
+
+    #[test]
+    fn a_drive_that_goes_during_clean_up_isn_t_counted_as_removed() {
+        let library = library();
+        let a = library.a();
+        let away = library.dir.path().join("elsewhere");
+        let report =
+            Index::clean_up_with(&library.index, &CleanupScope::Library, &|_| true, &|_| {
+                fs::rename(&a, &away)
+            });
+        assert_eq!(report.removed, 0);
+        assert_eq!(report.left.len(), 3);
+        assert!(
+            report
+                .left
+                .iter()
+                .all(|(_, problem)| *problem == CleanupProblem::NotConnected)
+        );
     }
 
     #[test]
@@ -524,7 +765,7 @@ mod tests {
         let (report, sent) = library.clean_up(&CleanupScope::Library, false);
         assert_eq!(report.removed, 0);
         assert!(sent.is_empty());
-        assert_eq!(report.left.len(), 2);
+        assert_eq!(report.left.len(), 3);
         assert!(
             report
                 .left
@@ -547,10 +788,8 @@ mod tests {
         assert_eq!(sent, ["three.jpg.seura.json"]);
         assert_eq!(
             report.left,
-            [(
-                library.a().join("one.jpg.seura.json"),
-                CleanupProblem::ReadOnly
-            )]
+            ["one.jpg.seura.json", "gone.jpg.seura.json"]
+                .map(|name| (library.a().join(name), CleanupProblem::ReadOnly))
         );
     }
 
@@ -574,7 +813,7 @@ mod tests {
                 Err(io::Error::other("in use"))
             });
         assert_eq!(report.removed, 0);
-        assert_eq!(report.left.len(), 2);
+        assert_eq!(report.left.len(), 3);
         assert!(
             report
                 .left

@@ -15,8 +15,8 @@ use seura_library::{CleanupScope, Index};
 use crate::library::{Library, Snapshot};
 use crate::{WRITER, act, now};
 
-/// Every photo rated, an orphaned edit file in `Summer`, and the user's own
-/// files beside them.
+/// Every photo rated, an orphaned edit file in `Summer` and another in a
+/// folder with no photos left, and the user's own files beside them.
 fn library() -> Library {
     let library = Library::new();
     for photo in library.photos() {
@@ -35,6 +35,10 @@ fn library() -> Library {
         b"{\"an\": \"orphan\"}",
     )
     .unwrap();
+    let moved = library.root().join("Moved away");
+    fs::create_dir(&moved).unwrap();
+    fs::write(moved.join("old.jpg.seura.json"), b"{\"an\": \"orphan\"}").unwrap();
+    fs::write(moved.join("list.txt"), b"the user's").unwrap();
     fs::write(summer.join("notes.txt"), b"the user's").unwrap();
     fs::write(summer.join("notes.seura.json.bak"), b"also the user's").unwrap();
     library
@@ -129,6 +133,7 @@ fn cln_1_a_folder_without_subfolders() {
             "Summer/IMG_0001.heic.seura.json",
             "Summer/IMG_0001.jpg.seura.json",
             "Summer/beach.png.seura.json",
+            "Summer/deleted.jpg.seura.json",
         ],
     );
 }
@@ -147,6 +152,7 @@ fn cln_1_a_folder_with_subfolders() {
             "Summer/IMG_0001.heic.seura.json",
             "Summer/IMG_0001.jpg.seura.json",
             "Summer/beach.png.seura.json",
+            "Summer/deleted.jpg.seura.json",
         ],
     );
 }
@@ -158,10 +164,12 @@ fn cln_1_the_whole_library() {
         &library,
         &CleanupScope::Library,
         &[
+            "Moved away/old.jpg.seura.json",
             "Summer/Day 2/IMG_0002.JPG.seura.json",
             "Summer/IMG_0001.heic.seura.json",
             "Summer/IMG_0001.jpg.seura.json",
             "Summer/beach.png.seura.json",
+            "Summer/deleted.jpg.seura.json",
             "Winter/snow.jpeg.seura.json",
         ],
     );
@@ -173,7 +181,10 @@ fn cln_1_only_orphaned_edit_files() {
     check(
         &library,
         &CleanupScope::Orphans,
-        &["Summer/deleted.jpg.seura.json"],
+        &[
+            "Moved away/old.jpg.seura.json",
+            "Summer/deleted.jpg.seura.json",
+        ],
     );
 }
 

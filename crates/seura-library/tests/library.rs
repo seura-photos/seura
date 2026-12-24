@@ -509,3 +509,26 @@ fn a_shared_scan_of_a_folder_no_longer_in_the_library_does_nothing() {
 
     assert_eq!(index.into_inner().unwrap().len(), 0);
 }
+
+#[test]
+fn an_earlier_version_s_cache_readme_is_replaced() {
+    let cache = tempfile::tempdir().unwrap();
+    let readme = cache.path().join("README.txt");
+    fs::write(&readme, "what an earlier version said").unwrap();
+    Index::new().save_snapshot(cache.path()).unwrap();
+    let text = fs::read_to_string(&readme).unwrap();
+    assert_eq!(text, include_str!("../resources/cache-readme.txt"));
+}
+
+#[test]
+fn a_library_with_no_folders_has_nothing_to_save_set_1() {
+    let cache = tempfile::tempdir().unwrap();
+    let mut index = Index::new();
+    assert!(!index.worth_saving(cache.path()));
+    let photos = tempfile::tempdir().unwrap();
+    index.add_root(photos.path()).unwrap();
+    assert!(index.worth_saving(cache.path()));
+    // Its last folder removed, the snapshot already there follows.
+    index.save_snapshot(cache.path()).unwrap();
+    assert!(Index::new().worth_saving(cache.path()));
+}
