@@ -94,7 +94,8 @@ impl Downloads {
 pub fn download(path: PathBuf, stopped: impl Fn() -> bool) -> Downloaded {
     wait(
         move || {
-            std::io::copy(&mut std::fs::File::open(path)?, &mut std::io::sink())?;
+            std::io::copy(&mut std::fs::File::open(&path)?, &mut std::io::sink())?;
+            seura_library::mark_read(&path);
             Ok(())
         },
         stopped,

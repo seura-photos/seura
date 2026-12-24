@@ -13,7 +13,7 @@ use seura_edit::{EditFile, edit_file_path};
 
 use crate::formats::{Format, read_head};
 use crate::index::{EditFileState, FileTime, FolderId, Index, Photo, PhotoId};
-use crate::platform::{can_add_files, is_placeholder, is_skipped};
+use crate::platform::{can_add_files, is_cloud_only_in, is_skipped, is_streamed};
 
 /// What a scan found.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -105,6 +105,7 @@ impl Index {
             let Ok(listing) = list(&folder_path) else {
                 continue;
             };
+            let streamed = is_streamed(&folder_path);
             let Some(mut index) = write() else {
                 return report;
             };
@@ -131,6 +132,7 @@ impl Index {
                     name,
                     format,
                     metadata,
+                    is_cloud_only_in(streamed, &path, metadata),
                     edit_file,
                     &mut report,
                 ) {
@@ -239,12 +241,12 @@ impl Index {
         name: &str,
         format: Format,
         metadata: &Metadata,
+        placeholder: bool,
         edit_file: Option<&Metadata>,
         report: &mut ScanReport,
     ) -> Option<PhotoId> {
         let size = metadata.len();
         let modified = FileTime::from(metadata.modified().ok()?);
-        let placeholder = is_placeholder(metadata);
         let existing = self.find(folder, name);
         let unchanged = existing
             .and_then(|id| self.photo(id))
