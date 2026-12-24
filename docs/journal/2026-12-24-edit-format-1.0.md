@@ -1,0 +1,10 @@
+# 2026-12-24: Edit format 1.0
+
+M7 slice 11 (#280), and what's left of slice 8.
+
+- **Decoding colors in full (#188) moves to after 1.0.** Claude Code suggested it and Nevada agreed. Slice 8 needed no new code: its other fixes were already in, and #258 waits for the performance audit.
+- **Before freezing the format, Claude Code compared the specification with what Seura and `check.py` do,** since after 1.0 its meaning can't change.
+- **All 465 edit files on Nevada's Windows computer pass `check.py`,** read only. They were written by eight versions of Seura, from 0.1.1 to 0.5.1.
+- **Two mistakes in Seura, both fixed.** A whole number written `3.0` is valid, but Seura read such a rating as unrated and couldn't clear it. And Undo applied a change that had a field it didn't know, where the format says to refuse a change it doesn't understand. Seura never writes either, so only another app's files, or a later version's, could have shown them.
+- **One mistake in `check.py`:** it rejected a file from a newer minor version with a core operation 1.0 doesn't know, unless that came last. Seura reads such files correctly. The test file for newer versions happened to have none.
+- **Questions of meaning go to the design session,** the main one being operations another app has switched off: Seura changes their settings without switching them on, so the slider seems to do nothing, and undoing their removal brings them back switched on.

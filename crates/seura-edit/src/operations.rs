@@ -1,7 +1,7 @@
 //! Render stages, the core operations of format 1.0, and canonical order
 //! (edit format: "Operations" and "Core operations").
 
-use serde::{Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 /// The four render stages, in render order.
@@ -134,6 +134,7 @@ pub enum CoreOperation {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Orient {
+    #[serde(deserialize_with = "whole_number")]
     pub rotate: u16,
     pub flip_h: bool,
     pub flip_v: bool,
@@ -320,6 +321,37 @@ fn number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> 
     } else {
         serializer.serialize_f64(rounded)
     }
+}
+
+/// A whole number that isn't negative, however it's written: to JSON and its
+/// schemas, `3.0` is the integer 3, and some programs write it that way.
+pub(crate) fn whole(value: &Value) -> Option<u64> {
+    // Up to here, a double holds every whole number exactly.
+    const EXACT: f64 = 9_007_199_254_740_992.0;
+    value.as_u64().or_else(|| {
+        let number = value.as_f64()?;
+        (number.fract() == 0.0 && (0.0..=EXACT).contains(&number)).then_some(number as u64)
+    })
+}
+
+/// Reads a field with [`whole`].
+pub(crate) fn whole_number<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: TryFrom<u64>,
+{
+    whole(&Value::deserialize(deserializer)?)
+        .and_then(|number| T::try_from(number).ok())
+        .ok_or_else(|| serde::de::Error::custom("not a whole number in range"))
+}
+
+/// [`whole_number`], for a field that may be absent.
+pub(crate) fn optional_whole_number<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: TryFrom<u64>,
+{
+    whole_number(deserializer).map(Some)
 }
 
 pub(crate) fn round4(value: f64) -> f64 {

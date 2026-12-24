@@ -340,6 +340,54 @@ fn a_change_this_version_does_not_understand_fails_the_check() {
 }
 
 #[test]
+fn a_known_change_with_an_unknown_field_fails_the_check() {
+    let mut document = parse(json!({
+        "format": "seura-edit", "formatVersion": "1.1",
+        "photo": { "file": "a.jpg", "size": 1 },
+        "operations": [{ "id": "seura.contrast", "version": 1, "params": { "amount": 30 } }],
+        "history": [{
+            "at": "2026-12-24T00:00:00Z", "label": "Contrast",
+            "changes": [{
+                "op": "seura.contrast", "from": { "amount": 20 }, "to": { "amount": 30 },
+                "somethingNew": true
+            }]
+        }]
+    }));
+    assert_eq!(document.undo().unwrap(), Step::Discarded);
+    assert_eq!(
+        document.json()["operations"][0]["params"],
+        json!({ "amount": 30 })
+    );
+    assert_eq!(document.history_len(), 0);
+}
+
+#[test]
+fn whole_numbers_written_with_a_decimal_point_are_read() {
+    let mut document = parse(json!({
+        "format": "seura-edit", "formatVersion": "1.0",
+        "photo": { "file": "a.jpg", "size": 1234.0, "width": 4032.0, "height": 3024.0 },
+        "operations": [{
+            "id": "seura.orient", "version": 1.0,
+            "params": { "rotate": 90.0, "flipH": false, "flipV": false }
+        }],
+        "rating": 3.0
+    }));
+    let photo = document.photo().unwrap();
+    assert_eq!(
+        (photo.size, photo.width, photo.height),
+        (1234, Some(4032), Some(3024))
+    );
+    assert!(document.core(CoreOpId::Orient).is_some());
+    assert_eq!(document.rating(), 3);
+
+    let clear = act("Rating", vec![Edit::Rating(0)]);
+    assert!(document.apply(&clear, now()).unwrap());
+    assert!(!document.json().contains_key("rating"));
+    assert_eq!(document.undo().unwrap(), Step::Done("Rating".into()));
+    assert_eq!(document.rating(), 3);
+}
+
+#[test]
 fn malformed_versions_are_rejected() {
     for version in ["1.01", "01.0", "1", "1.0.0", "one"] {
         let bytes = serde_json::to_vec(&json!({

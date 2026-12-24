@@ -11,7 +11,9 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::operations::{CORE_VERSION, CoreOpId, CoreOperation, order_key};
+use crate::operations::{
+    CORE_VERSION, CoreOpId, CoreOperation, optional_whole_number, order_key, whole, whole_number,
+};
 use crate::validate::{self, is_undone};
 
 /// Seura keeps the last 50 history records (EDT-9).
@@ -79,14 +81,23 @@ pub enum Kind {
 pub struct PhotoIdentity {
     /// The photo's file name, without a path.
     pub file: String,
+    #[serde(deserialize_with = "whole_number")]
     pub size: u64,
     /// SHA-256 of the photo file, lowercase hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
     /// Pixel dimensions after the photo's own orientation metadata; both or neither.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_whole_number"
+    )]
     pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_whole_number"
+    )]
     pub height: Option<u32>,
 }
 
@@ -299,7 +310,7 @@ impl EditDocument {
     pub fn rating(&self) -> u8 {
         self.root
             .get("rating")
-            .and_then(Value::as_u64)
+            .and_then(whole)
             .map_or(0, |rating| rating.min(5) as u8)
     }
 
@@ -751,6 +762,9 @@ impl EditDocument {
             return false;
         };
         changes.iter().all(|change| {
+            if !is_understood(change) {
+                return false;
+            }
             let Some(expected) = change.get(side) else {
                 return false;
             };
@@ -801,7 +815,7 @@ impl EditDocument {
                         .collect();
                     self.set_tags(&tags);
                 }
-                (Some("rating"), rating) => match rating.as_u64() {
+                (Some("rating"), rating) => match whole(rating) {
                     Some(rating) if rating <= 5 => self.set_rating(rating as u8),
                     _ => return false,
                 },
@@ -812,13 +826,24 @@ impl EditDocument {
     }
 }
 
+/// Whether a history change holds only what format 1.0 defines. A field this
+/// version doesn't know, from a newer minor version, may say something about
+/// the change that undoing it would get wrong (edit format: "History").
+fn is_understood(change: &Value) -> bool {
+    change.as_object().is_some_and(|change| {
+        change
+            .keys()
+            .all(|key| matches!(key.as_str(), "op" | "field" | "from" | "to"))
+    })
+}
+
 fn read_operation(entry: &Value) -> Operation {
     let id = entry
         .get("id")
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let version = entry.get("version").and_then(Value::as_u64).unwrap_or(0);
+    let version = entry.get("version").and_then(whole).unwrap_or(0);
     let core = CoreOpId::from_id(&id).and_then(|core| {
         CoreOperation::from_params(core, version, entry.get("params").unwrap_or(&Value::Null))
     });
