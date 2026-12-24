@@ -41,7 +41,7 @@ pub struct Library {
     /// Enhance's downloads, one at a time (BRW-10).
     downloads: Downloads,
     /// Where the cache is, and the workers filling it; replaced together
-    /// when the cache moves.
+    /// when the cache moves. Taken after the index's lock, never before it.
     store: RwLock<Store>,
     /// Thumbnails finished since the UI was last told, sent together by
     /// [`Library::send_thumbnails`]: one event per thumbnail flooded the UI
@@ -69,14 +69,17 @@ struct Store {
 
 impl Store {
     fn open<R: Runtime>(app: &AppHandle<R>, cache: &Path) -> Store {
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1));
         let handle = app.clone();
+        Store::start(cache, move |id, outcome| finished(&handle, id, outcome))
+    }
+
+    /// `done` is called on a worker thread when a thumbnail job ends.
+    fn start(cache: &Path, done: impl Fn(PhotoId, Outcome) + Send + Sync + 'static) -> Store {
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1));
         // Edited photos' thumbnails show their edits (BRW-1).
         let thumbnails = ThumbnailCache::new(cache)
             .with_edits(ApplyEdits(std::sync::Arc::new(crate::gpu::apply_edits)));
-        let workers = ThumbnailWorkers::start(thumbnails, threads, move |id, outcome| {
-            finished(&handle, id, outcome);
-        });
+        let workers = ThumbnailWorkers::start(thumbnails, threads, done);
         Store {
             cache: cache.to_path_buf(),
             thumbnails: ThumbnailCache::new(cache),
@@ -252,6 +255,10 @@ impl Library {
         let snapshot = Index::load_snapshot(cache).filter(|index| index.roots() == folders);
         let compare_launch = snapshot.is_some();
         let index = snapshot.unwrap_or_else(|| Index::with_roots(folders));
+        Library::with(index, Store::open(app, cache), compare_launch, seura)
+    }
+
+    fn with(index: Index, store: Store, compare_launch: bool, seura: &Path) -> Library {
         Library {
             index: RwLock::new(index),
             new_photos: Mutex::new(NewPhotos::default()),
@@ -260,7 +267,7 @@ impl Library {
             progress: Mutex::new(Progress::default()),
             watcher: Mutex::new(None),
             downloads: Downloads::default(),
-            store: RwLock::new(Store::open(app, cache)),
+            store: RwLock::new(store),
             ready: Mutex::new(Vec::new()),
             history: Mutex::new(History::default()),
             copied: Mutex::new(None),
@@ -900,14 +907,8 @@ impl Library {
         let mut history = self.history.lock().expect("history lock");
         trash()?;
         *self.watcher.lock().expect("watcher lock") = None;
-        // The old workers stop before the index goes, so none records what
-        // it learned on another photo with the same id.
-        let new = Store::open(app, &crate::locations::default_cache(seura));
-        let old = std::mem::replace(&mut *self.store.write().expect("store lock"), new);
-        drop(old);
-        self.forget_progress();
+        self.empty_into(Store::open(app, &crate::locations::default_cache(seura)));
         self.ready.lock().expect("ready lock").clear();
-        *self.index.write().expect("index lock") = Index::with_roots(Vec::new());
         *self.marks.lock().expect("marks lock") = Marks::load(seura);
         *self.new_photos.lock().expect("new photos lock") = NewPhotos::default();
         *self.copied.lock().expect("copied lock") = None;
@@ -921,6 +922,24 @@ impl Library {
         Ok(())
     }
 
+    /// Empties the index and puts `new` in the old store's place, as one step
+    /// under the index's lock. Thumbnails are queued under it too (see
+    /// [`Library::queue`]), so photos of the old library only ever reach the
+    /// old workers, which have stopped when this returns: nothing writes a
+    /// thumbnail of theirs afterwards, in the old cache or the new.
+    fn empty_into(&self, new: Store) {
+        let old = {
+            let mut index = self.index.write().expect("index lock");
+            let old = std::mem::replace(&mut *self.store.write().expect("store lock"), new);
+            *index = Index::with_roots(Vec::new());
+            old
+        };
+        // As in move_cache, once the locks are released: a worker finishing
+        // a job takes both.
+        drop(old);
+        self.forget_progress();
+    }
+
     /// Forgets the thumbnails counted for workers that have stopped, so
     /// their unfinished jobs don't hold the progress bar back. The caller
     /// queues the library again for the new workers.
@@ -928,29 +947,36 @@ impl Library {
         self.progress.lock().expect("progress lock").total = 0;
     }
 
-    /// The photos now on screen: their thumbnails are made first (LIB-3).
-    pub fn show(&self, jobs: Vec<seura_library::Job>) {
-        let added = self.store.read().expect("store lock").workers.show(jobs);
+    /// Queues thumbnails for the photos `photos` picks. The index stays
+    /// locked until the workers have them, so a full reset can't come in
+    /// between and leave its new workers with photos of the old library.
+    fn queue(
+        &self,
+        photos: impl FnOnce(&Index) -> Vec<PhotoId>,
+        add: impl FnOnce(&ThumbnailWorkers, Vec<seura_library::Job>) -> usize,
+    ) {
+        let index = self.index.read().expect("index lock");
+        let jobs = photos(&index)
+            .into_iter()
+            .filter_map(|id| index.thumbnail_job(id))
+            .collect();
+        let added = add(&self.store.read().expect("store lock").workers, jobs);
         self.progress.lock().expect("progress lock").total += added;
+    }
+
+    /// The photos now on screen: their thumbnails are made first (LIB-3).
+    pub fn show(&self, ids: Vec<PhotoId>) {
+        self.queue(|_| ids, ThumbnailWorkers::show);
     }
 
     /// Queues thumbnails for every photo in the library, behind whatever is
     /// on screen, so the whole library is ready to browse (LIB-3, PRF-3).
     /// Thumbnails already in the cache are skipped almost at once.
     pub fn queue_all<R: Runtime>(&self, app: &AppHandle<R>) {
-        let index = self.index.read().expect("index lock");
-        let jobs: Vec<_> = index
-            .photo_ids()
-            .filter_map(|id| index.thumbnail_job(id))
-            .collect();
-        drop(index);
-        let added = self
-            .store
-            .read()
-            .expect("store lock")
-            .workers
-            .queue_background(jobs);
-        self.progress.lock().expect("progress lock").total += added;
+        self.queue(
+            |index| index.photo_ids().collect(),
+            ThumbnailWorkers::queue_background,
+        );
         self.send_progress(app, true);
     }
 
@@ -1248,26 +1274,16 @@ impl Library {
     }
 
     /// Queues thumbnails for these photos behind whatever is on screen.
-    pub fn queue_photos(&self, jobs: Vec<seura_library::Job>) {
-        let added = self
-            .store
-            .read()
-            .expect("store lock")
-            .workers
-            .queue_background(jobs);
-        self.progress.lock().expect("progress lock").total += added;
+    pub fn queue_photos(&self, ids: Vec<PhotoId>) {
+        self.queue(|_| ids, ThumbnailWorkers::queue_background);
     }
 
     /// Queues thumbnails for a folder's photos behind whatever is on screen.
     pub fn queue_folder(&self, folder: FolderId) {
-        let index = self.index.read().expect("index lock");
-        let jobs = index
-            .query(Scope::Folder(folder), &Filter::default())
-            .into_iter()
-            .filter_map(|id| index.thumbnail_job(id))
-            .collect();
-        drop(index);
-        self.queue_photos(jobs);
+        self.queue(
+            |index| index.query(Scope::Folder(folder), &Filter::default()),
+            ThumbnailWorkers::queue_background,
+        );
     }
 }
 
@@ -1301,4 +1317,59 @@ fn finished<R: Runtime>(app: &AppHandle<R>, id: PhotoId, outcome: Outcome) {
             needs_codec: outcome == Outcome::NeedsCodec,
             failed: matches!(outcome, Outcome::Failed(_)),
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    use super::*;
+
+    /// The grid asks for thumbnails at any moment, also during a full reset.
+    /// Photos of the library that's going must never reach the new workers,
+    /// which would write them in the cache the reset has just removed.
+    #[test]
+    fn a_reset_gives_the_new_workers_no_photo_of_the_old_library_cln_2() {
+        let home = tempfile::tempdir().unwrap();
+        let photos = home.path().join("Photos");
+        std::fs::create_dir(&photos).unwrap();
+        for n in 0..20 {
+            // Enough of a JPEG for the scan. The workers can't decode it, but
+            // report it all the same.
+            std::fs::write(photos.join(format!("{n}.jpg")), [0xFF, 0xD8, 0xFF, 0xE1]).unwrap();
+        }
+        for _ in 0..50 {
+            let index = RwLock::new(Index::with_roots(vec![photos.clone()]));
+            Index::scan_shared(&index, &photos, &photos);
+            let index = index.into_inner().unwrap();
+            let ids: Vec<PhotoId> = index.photo_ids().collect();
+            assert_eq!(ids.len(), 20);
+            let old = Store::start(&home.path().join("old"), |_, _| {});
+            let library = Library::with(index, old, false, home.path());
+
+            let reached = Arc::new(AtomicUsize::new(0));
+            let counted = Arc::clone(&reached);
+            let new = Store::start(&home.path().join("new"), move |_, _| {
+                counted.fetch_add(1, Ordering::SeqCst);
+            });
+            let stop = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                for _ in 0..2 {
+                    scope.spawn(|| {
+                        while !stop.load(Ordering::SeqCst) {
+                            library.show(ids.clone());
+                        }
+                    });
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                library.empty_into(new);
+                std::thread::sleep(Duration::from_millis(2));
+                stop.store(true, Ordering::SeqCst);
+            });
+            // Waits for the new workers, so every job they had is counted.
+            drop(library);
+            assert_eq!(reached.load(Ordering::SeqCst), 0);
+        }
+    }
 }

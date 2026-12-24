@@ -378,13 +378,9 @@ pub fn tag_photos(
         return Vec::new();
     };
     let ids = index.sorted(index.query(Scope::Tag(id), &filter), sort);
-    let jobs = ids
-        .iter()
-        .filter_map(|id| index.thumbnail_job(*id))
-        .collect();
-    let photos = photo_infos(&library, &index, ids);
+    let photos = photo_infos(&library, &index, ids.clone());
     drop(index);
-    library.queue_photos(jobs);
+    library.queue_photos(ids);
     photos
 }
 
@@ -1824,13 +1820,7 @@ pub async fn open_in_default_app(app: AppHandle, ids: Vec<u32>) -> Result<(), St
 #[tauri::command(async)]
 #[specta::specta]
 pub fn show_thumbnails(library: State<'_, Library>, ids: Vec<u32>) {
-    let jobs = {
-        let index = library.index.read().expect("index lock");
-        ids.into_iter()
-            .filter_map(|id| index.thumbnail_job(PhotoId::new(id)))
-            .collect()
-    };
-    library.show(jobs);
+    library.show(ids.into_iter().map(PhotoId::new).collect());
 }
 
 /// A photo's edits as the preview renders them: every core operation's
