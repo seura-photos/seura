@@ -53,14 +53,43 @@ button {
   flex: none;
 }
 
-/* The Mac's web view doesn't count a focus Seura moves after a click as
-   :focus-visible (focusRing.ts). `:where` keeps these as easy to override as
-   the first. */
+/* The focus ring (visual design, Components; ACC-3): in the text color, so
+   it never matches the button it's around, and white over photos. It needs
+   4 px around a control: areas that scroll leave that much inside their
+   edges, or they'd cut it off.
+   Neither web view counts a focus Seura moves after a click, as when a
+   dialog opens, as :focus-visible, so dialogs show it always; the Mac's
+   doesn't even after a key (focusRing.ts). `:where` keeps these as easy to
+   override as the first. */
 :focus-visible,
 :where(:root[data-keys]) :focus,
-:where(:root[data-mac] .dialog :is(button, input, select, textarea)):focus {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+:where(.dialog :is(button, input, select, textarea)):focus {
+  outline: 2px solid var(--ring, var(--color-focus));
+  outline-offset: 2px;
+}
+
+/* So a control the focus scrolls into view brings its ring along. */
+button,
+input,
+select,
+textarea {
+  scroll-margin: 0.25rem;
+}
+
+/* A dark panel over a photo, with buttons in it. */
+.viewer-message {
+  --ring: var(--color-focus-on-photo);
+}
+
+/* Controls directly over a photo or its light surround: white, with a thin
+   dark edge on both sides so it shows on either. */
+:is(.cell-action, .viewer-nav, .red-eye-circle, .red-eye-remove, .crop-box, .crop-corner):is(
+  :focus-visible,
+  :root[data-keys] :focus
+) {
+  outline: 2px solid var(--color-focus-on-photo);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 5px rgb(0 0 0 / 0.45);
 }
 
 .section-label {
@@ -186,6 +215,8 @@ button {
 .sidebar {
   grid-area: sidebar;
   overflow-y: auto;
+  /* A row the focus scrolls to isn't left under the sticky heading. */
+  scroll-padding: 3.5rem 0 0.25rem;
   /* No top padding: the sticky heading carries it. */
   padding: 0 0.625rem 1rem;
   background: var(--color-panel);
@@ -228,13 +259,18 @@ button {
   background: var(--color-panel);
 }
 
+/* 1rem, with the space below the tree above. */
+.sidebar-section + .sidebar-section .sidebar-heading {
+  padding-top: 0.75rem;
+}
+
 .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   /* As tall as the add button, whether a section has one or not. */
   min-height: var(--size-tier1-target);
-  padding: 0 0 0.25rem 0.5rem;
+  padding: 0 0 0 0.5rem;
 }
 
 /* Quiet buttons: the accent text color, no border (visual design). */
@@ -273,9 +309,10 @@ button {
   height: 1.125rem;
 }
 
+/* Room for the focus ring, which a heading would cover (ACC-3). */
 .folders {
   margin: 0;
-  padding: 0;
+  padding: 0.25rem 0;
   list-style: none;
 }
 
@@ -839,11 +876,15 @@ button {
 }
 
 .settings-dialog .dialog-title {
-  margin-bottom: 1rem;
+  /* 1rem, with the page's padding below. */
+  margin-bottom: 0.75rem;
 }
 
+/* Room for the focus ring, without moving what's inside. */
 .settings-dialog .settings-page {
   min-height: 0;
+  margin: 0 -0.25rem;
+  padding: 0.25rem;
   overflow-y: auto;
 }
 
@@ -1598,6 +1639,20 @@ img.thumbnail-loading {
   outline-offset: 2px;
 }
 
+/* Selected and focused: the ring outside the selection's outline, so both
+   show. */
+.cell[aria-selected="true"]:is(:focus-visible, :root[data-keys] :focus) {
+  box-shadow:
+    0 0 0 2px var(--color-photo),
+    0 0 0 7px var(--color-focus);
+}
+
+.filmstrip-cell[aria-current="true"]:is(:focus-visible, :root[data-keys] :focus) {
+  box-shadow:
+    0 0 0 2px var(--color-panel),
+    0 0 0 6px var(--color-focus);
+}
+
 /* The first row pinned at the top and Revert at the bottom, the sections
    between them scrolling (wireframes, Editor). */
 .editor-panel {
@@ -2154,11 +2209,6 @@ img.thumbnail-loading {
   border-width: 2px;
 }
 
-.red-eye-circle:focus-visible {
-  outline: 2px solid var(--color-accent-text);
-  outline-offset: 3px;
-}
-
 .red-eye-handle {
   position: absolute;
   top: 50%;
@@ -2266,7 +2316,6 @@ img.thumbnail-loading {
   margin-left: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  overflow: hidden;
 }
 
 .zoom-group button {
@@ -2281,8 +2330,20 @@ img.thumbnail-loading {
   background: var(--color-surface);
 }
 
+/* Rounded here, since hiding what's outside the group would hide the ring. */
 .zoom-group button:first-child {
   border-left: 0;
+  border-radius: calc(var(--radius-control) - 1px) 0 0 calc(var(--radius-control) - 1px);
+}
+
+.zoom-group button:last-child {
+  border-radius: 0 calc(var(--radius-control) - 1px) calc(var(--radius-control) - 1px) 0;
+}
+
+/* Its ring over the next button, not under it. */
+.zoom-group button:focus {
+  position: relative;
+  z-index: 1;
 }
 
 .zoom-group button[aria-pressed="true"] {
@@ -2811,12 +2872,6 @@ img.thumbnail-loading {
   touch-action: none;
   cursor: move;
   outline: 1px solid rgba(255, 255, 255, 0.9);
-}
-
-.crop-box:focus-visible,
-.crop-corner:focus-visible {
-  outline: 2px solid var(--color-accent-text);
-  outline-offset: 2px;
 }
 
 /* Rule-of-thirds lines (EDT-2). */
