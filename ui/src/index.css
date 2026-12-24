@@ -53,7 +53,12 @@ button {
   flex: none;
 }
 
-:focus-visible {
+/* The Mac's web view doesn't count a focus Seura moves after a click as
+   :focus-visible (focusRing.ts). `:where` keeps these as easy to override as
+   the first. */
+:focus-visible,
+:where(:root[data-keys]) :focus,
+:where(:root[data-mac] .dialog :is(button, input, select, textarea)):focus {
   outline: 2px solid var(--color-accent);
   outline-offset: 1px;
 }
@@ -644,7 +649,8 @@ button {
 }
 
 .menu-item:hover,
-.menu-item:focus-visible {
+.menu-item:focus-visible,
+:where(:root[data-keys]) .menu-item:focus {
   background: var(--color-accent-subtle);
 }
 

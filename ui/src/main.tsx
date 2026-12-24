@@ -2,9 +2,11 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { commands } from "./bindings";
+import { showFocus } from "./focusRing";
 import { setRegion } from "./format";
 import { setPseudo } from "./messages";
 import { SettingsWindow } from "./Settings";
+import { system } from "./store";
 import "./styles/tokens.css";
 import "./index.css";
 import { followTextScale } from "./textScale";
@@ -18,6 +20,8 @@ if (root === null) {
 followTextScale();
 
 suppressWebViewMenu();
+
+showFocus(system);
 
 // The Mac's Settings window loads the same page with #settings (SET-2). It
 // doesn't run the store's start, so it sets its text and formats itself

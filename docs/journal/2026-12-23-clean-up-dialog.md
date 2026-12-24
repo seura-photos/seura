@@ -27,3 +27,7 @@
   - **It caught a wrong message:** the once-per-service note about OneDrive's own warnings used the words for clearing a rating, and said 6 photos had no edits left when there were 5. After Clean up, it now adds only the service's part.
 - **Settings on Windows** had its first heading too close to the title. Claude Code noticed it in the devlog's screenshot, and the design session chose the spacing.
 - **Two keyboard bugs, found while writing the steps for Nevada's keyboard check:** after Cancel on the reset's question, and while Clean up worked, nothing in the dialog had the focus. Tab and Esc didn't reach it, and another key could have reached the photos behind it, such as a number rating them. Both have tests now.
+- **On the Mac, Tab seemed to do nothing in dialogs, which Nevada found in the keyboard check.** The focus was moving, but its ring wasn't drawn: Nevada noticed that Export's text field got the focus after enough presses.
+  - **The cause, as Claude Code reads it:** after a click, the Mac's web view doesn't count a focus that Seura moves as `:focus-visible`, even when a key moved it. Windows' web view does. So every dialog was affected, in every build so far, and probably the arrow keys in menus too.
+  - **Why it was missed:** the Mac session reads the focus through Accessibility, which was right all along. Only someone looking could see that the ring was missing.
+  - **The fix:** on the Mac, the ring always shows in dialogs, and elsewhere from Tab or an arrow key to the next click.
