@@ -400,7 +400,7 @@ button {
   color: var(--color-text);
 }
 
-/* Problems with the selected photos' files, above the grid (flow 11), in
+/* Problems with the selected photos' files (flow 11), in
    three levels (visual design, "Notice bar"): information, a caution, and
    a problem to act on. The text is always the primary colour. */
 .notice-bar {
@@ -2332,10 +2332,47 @@ img.thumbnail-loading {
 
 .info-panel {
   grid-area: info;
-  overflow-y: auto;
-  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--color-panel);
   border-left: 1px solid var(--color-border);
+}
+
+.info-details {
+  flex: 1;
+  min-height: 0;
+  padding: 1rem;
+  overflow-y: auto;
+}
+
+/* The notice bar (INT-6), always in view with the details scrolling above it;
+   taller than half the panel, as with large text, it scrolls too. */
+.info-notices {
+  flex: none;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 50%;
+  overflow-y: auto;
+}
+
+.info-notices:not(:empty) {
+  padding: 0.75rem 1rem 1rem;
+}
+
+.info-notices .notice-bar {
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: flex-start;
+  margin: 0;
+}
+
+/* Beside the icon, its long words wrapping, with the button on its own line. */
+.info-notices .notice-bar p {
+  flex-basis: 60%;
+  overflow-wrap: anywhere;
 }
 
 .info-preview {
@@ -2355,7 +2392,7 @@ img.thumbnail-loading {
   overflow-wrap: anywhere;
 }
 
-.info-panel > .meta {
+.info-details > .meta {
   margin: 0.25rem 0 0;
 }
 

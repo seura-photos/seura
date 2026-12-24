@@ -351,7 +351,6 @@ export function Library({ inert = false }: { inert?: boolean }) {
           <p className="empty">{t("library-empty")}</p>
         ) : shown ? (
           <>
-            <NoticeBar ids={[...selection.ids]} photos={photos} />
             <div className="folder-heading">
               {/* In full on hover, wherever they're cut short (#72). */}
               <h1 className="view-title" title={shown.title}>
@@ -473,7 +472,9 @@ export function Library({ inert = false }: { inert?: boolean }) {
         <Message />
       </main>
 
-      <InfoPanel ids={[...selection.ids]} version={photos} preview />
+      <InfoPanel ids={[...selection.ids]} version={photos} preview>
+        <NoticeBar ids={[...selection.ids]} photos={photos} />
+      </InfoPanel>
 
       {photoMenu && (
         <PhotoMenu ids={photoMenu.ids} x={photoMenu.x} y={photoMenu.y} onClose={closePhotoMenu} />

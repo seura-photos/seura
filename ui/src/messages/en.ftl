@@ -54,13 +54,15 @@ search-none = No photos match “{ $text }”.
 # What the Viewer goes back to from search results.
 search-back = Results
 
-## Problems with files: the notice bar above the grid (user flows, flow 11).
+## Problems with files: the notice bar, in the Info panel or above the photo (user flows, flow 11).
 
-# The selected photos' edit files can't be read (FIL-4).
-start-over-unreadable =
+# The one photo's edit file can't be read (FIL-4).
+start-over-unreadable = This photo's edit file can't be read, so its edits, tags, and rating aren't shown. Start over keeps that file in Seura's folder and begins with none.
+# Several photos are selected, and some edit files can't be read.
+start-over-unreadable-selected =
     { $count ->
-        [one] The edit file for { $name } can't be read, so the photo is shown unedited. Start over keeps that file aside, in Seura's folder, and begins again with no edits, tags, or rating.
-       *[other] { $count } of the selected photos have edit files that can't be read, so they're shown unedited. Start over keeps those files aside, in Seura's folder, and begins again with no edits, tags, or rating.
+        [one] { $count } of these photos has an edit file that can't be read, so its edits, tags, and rating aren't shown. Start over keeps that file in Seura's folder and begins with none.
+       *[other] { $count } of these photos have edit files that can't be read, so their edits, tags, and ratings aren't shown. Start over keeps those files in Seura's folder and begins with none.
     }
 start-over = Start over
 # Another program changed the photo since its edits were made (FIL-7).

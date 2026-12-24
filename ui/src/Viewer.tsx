@@ -213,10 +213,8 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
         <MoreButton />
       </header>
 
-      {/* The notice bar pushes the photo down rather than covering it
-          (INT-6); the message is over the photo, near its bottom. */}
+      {/* The message is over the photo, near its bottom (INT-6). */}
       <div className="viewer-main">
-        <NoticeBar ids={[photo.id]} photos={photos} />
         <div
           ref={stage}
           className={isZoomed ? "viewer-stage zoomed" : "viewer-stage"}
@@ -276,7 +274,9 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
         <Message since={openedAt} />
       </div>
 
-      <InfoPanel ids={[photo.id]} version={photos} folder />
+      <InfoPanel ids={[photo.id]} version={photos} folder>
+        <NoticeBar ids={[photo.id]} photos={photos} />
+      </InfoPanel>
       {menu && <PhotoMenu ids={[photo.id]} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
 
       <footer className="status-bar viewer-status">

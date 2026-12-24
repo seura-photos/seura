@@ -133,8 +133,9 @@ Lettered pull requests, one per issue:
   - **ACC-4 Native pieces** and **ACC-5 Language:** no text outside the catalogs.
   - **ACC-6 Regional formats:** a German region on each machine.
   - **ACC-7 Room for translation:** `SEURA_LOCALE=pseudo` at the minimum window size.
-  - **INT-1 to INT-6:** each action's tier and cost; one layout; process order; disclosure; pointer travel through Review, Edit and Export; messages and notices kept apart.
+  - **INT-1 to INT-7:** each action's tier and cost; one layout; process order; disclosure; pointer travel through Review, Edit and Export; messages and notices kept apart.
   - **DSP-1 to DSP-4:** crisp at 100%, 150% and 200% scaling; every view at 1280×720; the extra room at 2560×1440 going to photos; thumbnails sharp at 2× at the largest size.
+- **Large text at 1280×720** leaves little room for photos, for a design session to settle (#317, #320). In the Library, the photo area is 768 px wide at 100%, 512 at 150% and 241 at 200%, where the grid also starts about 500 px down; with the widest sidebar at 200% there's none. Measure the Viewer and the Editor at 150% and 200% too, and where the grid starts. Ideas so far: the heading scrolls away with the photos, and the side panels take a limited share of the window.
 - **Done when:** every item passes on both machines, or has an issue Nevada agreed can wait until after 1.0.
 
 ### 10. Performance audit (PRF-1 to PRF-7, #190, #279)

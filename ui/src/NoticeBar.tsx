@@ -6,8 +6,10 @@ import { useStore } from "./store";
 
 /**
  * Problems with the files of the photos `ids` (the Library's selection, or
- * the Viewer's photo), at the top of the photo area, never a blocking
- * dialog (user flows, flow 11; INT-6). An edit file that can't be read
+ * the photo shown), never a blocking dialog. In the Library and the Viewer
+ * it's at the bottom of the Info panel, where it covers and moves nothing
+ * (INT-7); the Editor and Review have no panel, so it's above the photo
+ * (user flows, flow 11; INT-6). An edit file that can't be read
  * offers Start over; afterwards the bar says where the old file went, with
  * Show in folder (FIL-4). For one photo, it also says when its edit file
  * has edits Seura can't show (FIL-5), and when another program has changed
@@ -66,7 +68,9 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
     <div className="notice-bar warning" role="alert">
       <TriangleAlert className="icon" aria-hidden />
       <p>
-        {t("start-over-unreadable", { count: unreadable.length, name: unreadable[0]?.name ?? "" })}
+        {ids.length === 1
+          ? t("start-over-unreadable")
+          : t("start-over-unreadable-selected", { count: unreadable.length })}
       </p>
       <button
         type="button"
