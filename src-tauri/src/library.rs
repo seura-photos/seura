@@ -233,6 +233,22 @@ impl EnhanceReport {
     }
 }
 
+/// The index saved in the cache, if it's of these library folders, or an
+/// empty one of them; and whether it was saved. The folders are resolved as
+/// Add Folder resolves them (#255).
+pub fn saved_index(cache: &Path, folders: &[PathBuf]) -> (Index, bool) {
+    let mut folders: Vec<PathBuf> = folders
+        .iter()
+        .map(|folder| seura_library::resolve_root(folder))
+        .collect();
+    folders.sort();
+    folders.dedup();
+    match Index::load_snapshot(cache).filter(|index| index.roots() == folders) {
+        Some(index) => (index, true),
+        None => (Index::with_roots(folders), false),
+    }
+}
+
 impl Library {
     /// Loads the index snapshot from the cache (PRF-1) and starts the
     /// thumbnail workers, one fewer than the processor's threads. The
@@ -246,15 +262,7 @@ impl Library {
         cache: &Path,
         folders: &[PathBuf],
     ) -> Library {
-        let mut folders: Vec<PathBuf> = folders
-            .iter()
-            .map(|folder| seura_library::resolve_root(folder))
-            .collect();
-        folders.sort();
-        folders.dedup();
-        let snapshot = Index::load_snapshot(cache).filter(|index| index.roots() == folders);
-        let compare_launch = snapshot.is_some();
-        let index = snapshot.unwrap_or_else(|| Index::with_roots(folders));
+        let (index, compare_launch) = saved_index(cache, folders);
         Library::with(index, Store::open(app, cache), compare_launch, seura)
     }
 

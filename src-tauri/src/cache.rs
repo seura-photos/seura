@@ -181,6 +181,28 @@ pub fn remove_for_reset(seura: &Path, old: &Path) -> RemovedForReset {
     RemovedForReset { leftovers, problem }
 }
 
+/// Removes the cache in `old` with the app closed, for the uninstaller
+/// (CLN-5): Seura's entries, and the web view's folders, which nothing uses
+/// now: here, in the default place, and in `leftovers`, the caches moved
+/// away from. A web view folder goes only if it looks like one, or carries
+/// Seura's mark, since a folder the user chose may hold one of their own.
+#[cfg(any(target_os = "windows", test))]
+pub fn remove_when_closed(seura: &Path, old: &Path, leftovers: &[PathBuf]) -> Result<(), String> {
+    let mut result = clear_library_entries(old);
+    let default = locations::default_cache(seura);
+    for cache in [old, default.as_path()]
+        .into_iter()
+        .chain(leftovers.iter().map(PathBuf::as_path))
+    {
+        let web_view = locations::web_view_folder(cache);
+        if web_view.join("EBWebView").is_dir() || web_view.join(REMOVE_MARK).is_file() {
+            result = result.and(delete_entry(cache, locations::WEB_VIEW_FOLDER));
+        }
+        remove_if_empty(seura, cache);
+    }
+    result.map_err(|error| error.to_string())
+}
+
 /// Every file under `folder`, for counting and copying.
 fn files_under(folder: &Path, files: &mut Vec<PathBuf>) {
     let Ok(entries) = fs::read_dir(folder) else {
@@ -397,6 +419,32 @@ mod tests {
         assert_eq!(removed.leftovers, [shared.path()]);
         assert!(!shared.path().join("thumbs").exists());
         theirs_untouched(shared.path());
+    }
+
+    #[test]
+    fn with_the_app_closed_the_web_view_s_folders_go_too_cln_5() {
+        let home = tempfile::tempdir().unwrap();
+        let seura = home.path().join("Seura Photos");
+        let default = seura.join(OWN_FOLDER);
+        fs::create_dir_all(default.join("WebView/EBWebView")).unwrap();
+        // One moved away from, whose web view folder is marked.
+        let left = home.path().join("Elsewhere").join(OWN_FOLDER);
+        fs::create_dir_all(left.join("WebView")).unwrap();
+        fs::write(left.join("WebView").join(REMOVE_MARK), "").unwrap();
+        // One the user chose, with their own files in it.
+        let shared = shared_cache();
+        remove_when_closed(&seura, shared.path(), std::slice::from_ref(&left)).unwrap();
+        for entry in locations::cache_entries() {
+            assert!(!shared.path().join(entry).exists(), "{entry}");
+        }
+        theirs_untouched(shared.path());
+        assert!(!default.exists() && !left.exists());
+
+        // A folder that only has the same name isn't the web view's.
+        fs::create_dir_all(shared.path().join("WebView")).unwrap();
+        fs::write(shared.path().join("WebView/site.html"), b"theirs").unwrap();
+        remove_when_closed(&seura, shared.path(), &[]).unwrap();
+        assert!(shared.path().join("WebView/site.html").is_file());
     }
 
     #[test]
