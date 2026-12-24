@@ -165,9 +165,19 @@ The app is opinionated (product brief principle 7; decision 0007): it defines on
   - Frequent targets are large: at least 32 px for tier-1 actions, and at least 44 px for the main action of a flow, such as Next in Review or Done in the Editor.
   - Confirmations of destructive actions place the safe choice where the pointer already is, never the destructive one.
   - Wireframes and builds are checked by tracing the pointer's path through the main flows: Review, fixing a photo, and tagging.
-- **INT-6 Messages and notices.** Two kinds, kept apart so neither hides the other, and the same in the Library and the Viewer:
-  - **Problems with the selected photos' files** (FIL-4, FIL-5, FIL-7) show in the notice bar at the top of the photo area for as long as those photos are selected. In the Viewer the photo fits below the bar, never under it.
+- **INT-6 Messages and notices.** Two kinds, kept apart so neither hides the other:
+  - **Problems with the selected photos' files** (FIL-4, FIL-5, FIL-7) show in the notice bar for as long as those photos are selected.
+    - **In the Library and the Viewer** it's in the Info panel, pinned to the bottom and always in view, with the details scrolling above it. The panel is already about the selected photos, and there the bar never covers or moves a photo, a button, or the details above it (INT-7).
+    - **In the Editor and Review,** which have no Info panel, it's at the top of the photo area, and the photo fits below it, never under it: the photo is changing anyway, and the actions beneath it stay where they are.
+    - Two notices for one photo are stacked, the more serious first. If the notices would take more than half the panel, as with large text, they scroll.
+    - In the panel the photo is named just above, so the text doesn't repeat its name: "This photo's edit file can't be read, so its edits, tags, and rating aren't shown. Start over keeps that file in Seura's folder and begins with none."
   - **The result of the last action,** when it isn't visible on its own (photos moved to the Trash, an undo, photos skipped as read-only, a folder added), or when it was done with a key ("Rated 3 photos 3 stars", "Rotated 2 photos", "Added the tag beach to 5 photos"), shows as a brief message near the bottom of the photo area, centered, for about 6 seconds or until the next action. It never blocks anything and is announced to screen readers. A key gives no feedback where the user is looking, and the photos it changed may be off screen; a click on a star or a chip changes what's under the pointer, so it needs no message. A new message replaces the one before, so rating photo after photo by key shows only the latest.
+- **INT-7 Nothing moves when you choose.** Selecting, ticking, focusing, or typing changes what a control shows, never where the other controls are, so the pointer stays over what the user aimed at. Nevada's rule, 2026-12-23. In practice:
+  - Text that changes with a choice, such as a preview or an error, has room kept for its longest version, or takes the place of the text it replaces. Room is kept for text at its usual size and may grow with larger text or a longer translation.
+  - A choice that doesn't apply is turned off, not hidden.
+  - A dialog keeps its size and place while it's open.
+  - Moving the focus with Tab never changes a choice.
+  - Detail that a choice turns on (INT-4), such as an effect's strength slider, and folders that expand in the sidebar, open directly below what was clicked. That control and everything above it stay where they are.
 
 ## Performance targets
 
@@ -197,8 +207,8 @@ Today's screens are larger and denser than in Picasa's time. Windows and macOS s
 The app should feel at home on each platform and be usable without a mouse or with a screen reader.
 
 - **ACC-1 Keyboard.** Everything can be done from the keyboard. Shortcuts follow each platform: Cmd on macOS, Ctrl on Windows.
-- **ACC-2 Screen readers.** Every control has a label, and thumbnails are announced by file name, date, and rating.
-- **ACC-3 Display.** Text and controls meet WCAG AA contrast, scale with the system text size, and respect light or dark mode and reduced-motion settings.
+- **ACC-2 Screen readers.** Every control has a label, each view is announced by its name and what it shows when it opens ("Viewer, IMG_1234.jpg", "Editor, IMG_1234.jpg", "Crop and straighten, IMG_1234.jpg", "Fix red-eye, IMG_1234.jpg", "Reviewing Trip"), and thumbnails are announced by file name, date, and rating.
+- **ACC-3 Display.** Text, controls, and the focus ring meet WCAG AA contrast, scale with the system text size, and respect light or dark mode and reduced-motion settings.
 - **ACC-4 Native pieces.** File and folder dialogs, notifications, and the Trash or Recycle Bin. On macOS, the menu bar, with the standard app, File, Edit, and Window menus. On Windows, no menu bar, as in most current Windows apps: commands for the whole app (About, and Settings and Clean up when they exist) are under a ⋯ button at the right end of the toolbar, in every view. Each platform has one place for them, never both.
 - **ACC-5 Language.** English only in v1, with all text kept in message catalogs, never in code, so translations can be added later. The interface and the core (menus, dialogs, notifications) share one catalog format, and it handles each language's plural forms and word order: "1 photo" and "214 photos" are one message, not a word with an "s" appended.
 - **ACC-6 Regional formats.** Dates, times, numbers, and file sizes follow the operating system's region settings, even while the interface is in English. A German region shows `12.07.2026, 18:42` and `2,1 MB`; a US region shows `Jul 12, 2026, 6:42 PM` and `2.1 MB`. Date fields drawn by the web view itself, such as the filter's, follow the region too where the platform allows it; where one can't, that's recorded as a known limitation.
@@ -227,6 +237,7 @@ The app should feel at home on each platform and be usable without a mouse or wi
 | Deleting cloud-synced photos | Allowed, as for any photo, with the confirmation saying the photos also leave the cloud and the user's other devices (BRW-9). Raised by Claude Code, 2026-10-26. |
 | Deleting cloud-only photos | Left out, with the reason in the confirmation (BRW-9). Measured by Nevada on OneDrive: Windows sends them only to the service's online recycle bin, silently, and macOS refuses, so they can't reach the Recycle Bin or Trash. Deleting them anyway, as Finder does with a warning, was rejected: the photo would leave every device, recoverable only online, with Seura unable to tell afterwards. Downloading them first is planned for M6. The same rule keeps Delete off drives with no Recycle Bin. Claude's recommendation, Nevada's decision, 2026-10-27. |
 | Messages and notices | Problems with files in the notice bar at the top of the photo area; the last action's result in a brief message at the bottom of it; both in the Library and the Viewer (INT-6). The sidebar and the status bar were tried first and were easy to miss (Nevada, testing M3). Claude's recommendation, Nevada's decision, 2026-10-27. |
+| Where the notice bar goes | In the Info panel, pinned to its bottom, in the Library and the Viewer; at the top of the photo area in the Editor and Review, which have no panel. At the top of the Library it pushed the photos down (INT-7); at the bottom, over the grid, a double-click could land on Start over. Nevada's idea, agreed with Claude, 2026-12-23. |
 | Sidebar width | Resizable by dragging, remembered, from 180 to 400 px (INT-2; wireframes). Nevada's decision, 2026-10-23; widths Claude's, 2026-10-27. |
 | Drives with no Recycle Bin or Trash | Photos there are never deleted, even after a warning; a "Delete anyway" was considered for clearing memory cards and rejected, since rule 5 is the app's core promise and Explorer and Finder already do it with their own warning. Seura's own edit files there are deleted directly only when nothing in them can be lost (FIL-1, FIL-4). Found by Nevada's USB-stick test: 0.2.0 deleted such photos permanently without asking (#115), fixed in 0.2.1. Nevada proposed the edit-file rule; Claude's recommendations; decision 0017, 2026-10-27. |
 | Importing from cards and USB sticks | Not in v1. Copying photos into a folder isn't a managed library, but it copies originals, which the product brief's first principle rules out; the operating system's own import (Windows Photos, Image Capture) does it, and the user then adds the folder. Revisit after 1.0 only with a change to that principle. 2026-10-27. |
@@ -264,4 +275,6 @@ The app should feel at home on each platform and be usable without a mouse or wi
 | Sort order and thumbnail size | One app-wide sort order (BRW-2); thumbnails 96 to 256 px, default 160 (BRW-3). |
 | HEIC and JPEG pairs | Both shown, as separate files (LIB-8); may be revisited after 1.0. |
 | Interface model | Opinionated: one fixed layout per view, action tiers by frequency, process order, no modes (INT-1 to INT-4, decision 0007). |
+| Focus ring | Text-colored with a 2 px gap, instead of the accent: easy to miss on blue buttons (found by Nevada), and too faint on dark mode's surfaces. 2026-12-23. |
+| Nothing moves when you choose | Nevada's rule, 2026-12-23, first applied to Clean up (#309) and the custom export size (#313) (INT-7). |
 | Guided flow | A Review flow for sorting and lightly fixing batches of photos (REV-1 to REV-6). |

@@ -3,6 +3,7 @@
 :root {
   --color-on-photo: rgba(20,20,20,0.62);
   --color-rating-on-photo: #E3B341;
+  --color-focus-on-photo: #FFFFFF;
   --color-toolbar-on-photo: rgba(20,20,20,0.78);
   --font-app: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-brand: Figtree, system-ui, sans-serif;
@@ -50,6 +51,7 @@
   --color-accent-hover: #2B47B8;
   --color-accent-pressed: #243DA3;
   --color-on-accent: #FFFFFF;
+  --color-focus: #1B1B1B;
   --color-danger: #B3261E;
   --color-danger-subtle: #FBE9E7;
   --color-danger-subtle-hover: #F8DEDA;
@@ -77,6 +79,7 @@
     --color-accent-hover: #4A67E8;
     --color-accent-pressed: #3550C4;
     --color-on-accent: #FFFFFF;
+    --color-focus: #ECECEC;
     --color-danger: #FF8A80;
     --color-danger-subtle: #4A2523;
     --color-danger-subtle-hover: #57302D;
