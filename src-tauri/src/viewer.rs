@@ -394,15 +394,25 @@ mod tests {
             let mut cache = viewer.inner.cache.lock().unwrap();
             cache.area = (100, 100);
             cache.slots.insert(1, Slot::Decoding);
+            // Not wanted, so `show` lets it go before it starts waiting.
+            cache.slots.insert(2, Slot::Decoding);
         }
         let waiting = {
             let viewer = Arc::clone(&viewer);
             let one = wanted(folder.path(), 1);
             std::thread::spawn(move || viewer.show(&one, &[], (100, 100)))
         };
-        // Let it start waiting, then move on: its slot goes.
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        viewer.inner.cache.lock().unwrap().slots.clear();
+        // Once it's waiting, move on: its slot goes. It holds the lock from
+        // letting go of 2 until it waits, however long it takes to start.
+        loop {
+            let mut cache = viewer.inner.cache.lock().unwrap();
+            if !cache.slots.contains_key(&2) {
+                cache.slots.clear();
+                break;
+            }
+            drop(cache);
+            std::thread::yield_now();
+        }
         viewer.inner.decoded.notify_all();
 
         assert_eq!(waiting.join().unwrap(), Err(MOVED_ON.to_string()));
