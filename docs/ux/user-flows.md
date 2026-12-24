@@ -63,7 +63,7 @@ Cost is counted from the view where the user most likely is when they want the a
 | Cleanup | Dialog with preview | File menu (macOS) or ⋯ (Windows), folder context menu | CLN-* |
 | Settings | Window (macOS) or dialog (Windows) | App menu (macOS) or ⋯ (Windows) | SET-2 |
 | About | System panel (macOS) or dialog (Windows) | App menu (macOS) or ⋯ (Windows) | SET-5 |
-| Notices | Bar at the bottom of the photo area in the Library, at the top in the Viewer, Editor, and Review | Problems with the selected photos' files | FIL-3, FIL-4, FIL-5, FIL-7, INT-6 |
+| Notices | Bar at the bottom of the Info panel in the Library and Viewer; at the top of the photo area in the Editor and Review | Problems with the selected photos' files | FIL-3, FIL-4, FIL-5, FIL-7, INT-6 |
 | Messages | Brief box near the bottom of the photo area, in the Library and Viewer | The result of the last action | INT-6 |
 
 ## Layout of the main window
@@ -188,7 +188,7 @@ The basis of the design test: fix a crooked, dark photo in under five minutes.
 
 ### 11. Problems with files (FIL-*, LIB-6)
 
-Shown as a notice bar, at the bottom of the photo area in the Library and at the top in the Viewer, the Editor, and Review, never a blocking dialog (INT-6). A problem that needs the user to act (an unreadable file, with Start over) uses the warning style; the others are informational, with a warning icon where it's a caution:
+Shown as a notice bar, at the bottom of the Info panel in the Library and the Viewer and at the top of the photo area in the Editor and Review, never a blocking dialog (INT-6). A problem that needs the user to act (an unreadable file, with Start over) uses the warning style; the others are informational, with a warning icon where it's a caution:
 
 - **Changed on disk while editing:** "This photo's edits were changed outside Seura Photos. Keep yours or load theirs?"
 - **Unreadable edit file:** the photo shows unedited with a warning badge; the notice offers Start over. The old file goes to `Unreadable edit files` in Seura's folder, and the notice then says so, with Show in folder (FIL-4).
@@ -236,5 +236,5 @@ Ctrl on Windows, Cmd on macOS. Single-letter keys work in every view except whil
 | Thumbnail badges | Always visible, small and quiet. |
 | Undo in the Library | The last action, not the selection's last changes; one history per photo, in its edit file (BRW-11). |
 | Search results | Replace the grid until Esc or a sidebar selection (FND-2). |
-| Where messages go | Problems with files: the notice bar, at the bottom of the photo area in the Library, so the grid doesn't move, and at the top in the Viewer, Editor, and Review. The last action's result: a brief message near the bottom, above the Library's bar (INT-6). |
+| Where messages go | Problems with files: the notice bar, at the bottom of the Info panel in the Library and Viewer, and at the top of the photo area in the Editor and Review. The last action's result: a brief message near the bottom of the photo area (INT-6). |
 | Modes and customization | None: one fixed layout per view, no beginner or advanced modes (INT-2, decision 0007). |
