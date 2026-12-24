@@ -19,6 +19,7 @@ mod locations;
 mod measure;
 mod menu;
 mod messages;
+mod online;
 mod parts;
 mod presets;
 mod protocol;

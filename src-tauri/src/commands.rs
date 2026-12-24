@@ -1969,7 +1969,8 @@ pub enum ViewedPhoto {
 
 /// How long the Viewer waits for a cloud-only photo before saying it
 /// couldn't be downloaded. Neither system reports progress (LIB-9), so this
-/// is generous: about 1 Mbit/s for a 20 MB photo.
+/// is generous: about 1 Mbit/s for a 20 MB photo. With no connection at all,
+/// it's [`crate::downloads::OFFLINE_WAIT`].
 pub(crate) const DOWNLOAD_WAIT: Duration = Duration::from_secs(180);
 
 /// Shows photo `id` in the Viewer, decoded to fit an area of `width` ×
@@ -2016,9 +2017,8 @@ pub async fn view_photo(
                     .downloaded(&handle, PhotoId::new(id));
                 let _ = sender.send(shown);
             });
-            receiver
-                .recv_timeout(DOWNLOAD_WAIT)
-                .map_err(|_| "the download took too long".to_string())??
+            crate::downloads::wait_for(&receiver, || false)
+                .map_err(|_| "the photo couldn't be downloaded".to_string())??
         } else {
             app.state::<Viewer>()
                 .show(&photo, &neighbors, (width, height))?
@@ -2151,9 +2151,8 @@ pub async fn open_photo(
                     .downloaded(&handle, PhotoId::new(id));
                 let _ = sender.send(opened);
             });
-            receiver
-                .recv_timeout(DOWNLOAD_WAIT)
-                .map_err(|_| "the download took too long".to_string())??
+            crate::downloads::wait_for(&receiver, || false)
+                .map_err(|_| "the photo couldn't be downloaded".to_string())??
         } else {
             open(&app)?
         };
