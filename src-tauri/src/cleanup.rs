@@ -40,7 +40,7 @@ pub enum CleanupWhere {
 
 /// What to remove (CLN-2). `everything` is a full reset, which includes the
 /// cache; edit files are always their own choice.
-#[derive(Clone, Copy, Debug, Deserialize, Type)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct CleanupChoices {
     pub edit_files: bool,
@@ -92,7 +92,7 @@ pub struct CleanupDone {
 }
 
 impl CleanupDone {
-    fn of(report: &CleanupReport) -> CleanupDone {
+    pub fn of(report: &CleanupReport) -> CleanupDone {
         let mut done = CleanupDone {
             removed: report.removed as u32,
             ..CleanupDone::default()
@@ -210,7 +210,7 @@ const OWN_FILES: [&str; 4] = [
 /// Moves Seura's own files in its folder to the Recycle Bin or Trash, by
 /// name, with `trash_all`. What's still there afterwards didn't go, whatever
 /// the system said.
-fn trash_own_files(
+pub fn trash_own_files(
     seura: &Path,
     trash_all: &dyn Fn(&[PathBuf]) -> io::Result<()>,
 ) -> Result<(), String> {
@@ -237,7 +237,7 @@ fn trash_own_files(
 
 /// Removes Seura's folder after a full reset, only if it's empty at that
 /// moment (CLAUDE.md rule 5): `remove_dir` fails on one with anything in it.
-fn remove_empty_folder(seura: &Path) {
+pub fn remove_empty_folder(seura: &Path) {
     let _ = fs::remove_dir(seura);
 }
 

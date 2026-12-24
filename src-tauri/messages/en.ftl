@@ -74,3 +74,75 @@ menu-select-all = Select All
 menu-window = Window
 menu-minimize = Minimize
 menu-fullscreen = Enter Full Screen
+
+# The Windows uninstaller's page (CLN-5), where it depends on what's found.
+# Its other texts are in the installer's own language file,
+# windows/messages/English.nsh. What edit files' box would do:
+uninstall-photos-losing =
+    { $count ->
+        [one] 1 photo will lose its edits, tags, or rating.
+       *[other] { $count } photos will lose their edits, tags, or ratings.
+    }
+uninstall-edit-files-go =
+    { $count ->
+        [one] 1 edit file goes to the Recycle Bin.
+       *[other] { $count } edit files go to the Recycle Bin.
+    }
+uninstall-no-edit-files = There are no edit files to remove.
+uninstall-orphans-go =
+    { $count ->
+        [one] 1 of them is for a photo that was moved, renamed, or deleted.
+       *[other] { $count } of them are for photos that were moved, renamed, or deleted.
+    }
+uninstall-not-connected-stay =
+    { $count ->
+        [one] 1 more is on a drive that isn't connected, so it'll be left.
+       *[other] { $count } more are on a drive that isn't connected, so they'll be left.
+    }
+# The same, when no others would go.
+uninstall-only-not-connected-stay =
+    { $count ->
+        [one] 1 edit file is on a drive that isn't connected, so it'll be left.
+       *[other] { $count } edit files are on a drive that isn't connected, so they'll be left.
+    }
+# Edit files left, a line for each reason, in the words Clean up uses.
+uninstall-read-only =
+    { $count ->
+        [one] 1 edit file is in a read-only folder, so it's left as it is.
+       *[other] { $count } edit files are in read-only folders, so they're left as they are.
+    }
+uninstall-no-trash =
+    { $count ->
+        [one] 1 edit file is on a drive with no Recycle Bin, so it's left as it is.
+       *[other] { $count } edit files are on a drive with no Recycle Bin, so they're left as they are.
+    }
+uninstall-not-connected =
+    { $count ->
+        [one] 1 edit file is on a drive that isn't connected, so it's left as it is.
+       *[other] { $count } edit files are on a drive that isn't connected, so they're left as they are.
+    }
+uninstall-failed =
+    { $count ->
+        [one] 1 edit file couldn't be moved to the Recycle Bin.
+       *[other] { $count } edit files couldn't be moved to the Recycle Bin.
+    }
+# Why the clean-up failed. Each ends a sentence that adds its own period.
+uninstall-problem-edit-files =
+    { $count ->
+        [one] 1 edit file couldn't be moved to the Recycle Bin ({ $reason })
+       *[other] { $count } edit files couldn't be moved to the Recycle Bin ({ $reason })
+    }
+uninstall-problem-unknown = no reason given
+uninstall-problem-own-files = its settings and presets couldn't be moved to the Recycle Bin ({ $reason })
+uninstall-problem-cache = the cache couldn't be deleted ({ $reason })
+uninstall-problem-settings = its settings couldn't be read ({ $reason })
+# Sizes, such as "1.2 GB".
+size-bytes =
+    { $count ->
+        [one] 1 byte
+       *[other] { $count } bytes
+    }
+size-kb = { $size } kB
+size-mb = { $size } MB
+size-gb = { $size } GB
+size-tb = { $size } TB

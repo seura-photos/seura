@@ -52,7 +52,7 @@ pub fn cache_size<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<u64> {
     Ok(cache_entries_size(&cache))
 }
 
-fn cache_entries_size(cache: &Path) -> u64 {
+pub fn cache_entries_size(cache: &Path) -> u64 {
     locations::cache_entries()
         .map(|name| {
             let entry = cache.join(name);

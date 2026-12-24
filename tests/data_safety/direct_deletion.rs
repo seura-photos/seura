@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 const DELETING: [&str; 3] = ["remove_file(", "remove_dir(", "remove_dir_all("];
 
 /// Each source file that deletes directly, how many times, and why.
-const ALLOWED: [(&str, usize, &str); 6] = [
+const ALLOWED: [(&str, usize, &str); 7] = [
     (
         "crates/seura-edit/src/file.rs",
         2,
@@ -46,6 +46,12 @@ const ALLOWED: [(&str, usize, &str); 6] = [
         "src-tauri/src/library.rs",
         1,
         "thumbnails in the cache, for photos no longer in the library",
+    ),
+    (
+        "src-tauri/src/shader_cache.rs",
+        1,
+        "Direct3D's shader cache for Seura, on uninstalling, only when every \
+         file in it that names a program names this one (decision 0013)",
     ),
 ];
 

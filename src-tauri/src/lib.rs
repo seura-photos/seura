@@ -24,7 +24,11 @@ mod presets;
 mod protocol;
 mod quitting;
 mod settings_page;
+#[cfg(any(target_os = "windows", test))]
+mod shader_cache;
 mod synced;
+#[cfg(any(target_os = "windows", test))]
+mod uninstalling;
 mod viewer;
 mod welcome;
 
@@ -152,8 +156,22 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         )
 }
 
+/// The app's configuration and built-in files. Made in one place, since each
+/// use of the macro would put another copy in the program.
+fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 /// Builds and runs the app. Called from `main`.
 pub fn run() {
+    // For the uninstaller: no window, only Clean up (CLN-5).
+    #[cfg(target_os = "windows")]
+    {
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        if let Some(code) = uninstalling::run(&args) {
+            std::process::exit(code);
+        }
+    }
     measure::start();
     let builder = specta_builder();
 
@@ -252,7 +270,7 @@ pub fn run() {
             create_main_window(app, &seura, &cache)?;
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context())
         .expect("error while starting Seura Photos")
         .run(|app, event| match event {
             // A quit from the system waits for a save too (#217).

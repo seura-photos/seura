@@ -17,7 +17,6 @@ static BUNDLE: LazyLock<FluentBundle<FluentResource>> = LazyLock::new(|| {
     // Bidirectional isolation marks are for right-to-left languages, which
     // come after v1; without them, text stays plain in menus and tests.
     bundle.set_use_isolating(false);
-    #[cfg(any(target_os = "macos", test))]
     if crate::locale::pseudo() {
         bundle.set_transform(Some(|text: &str| {
             Cow::Owned(crate::locale::pseudo_translate(text))
@@ -31,20 +30,12 @@ static BUNDLE: LazyLock<FluentBundle<FluentResource>> = LazyLock::new(|| {
 
 /// The text for message `id`. A missing message is a bug, caught by the
 /// test below for every id the core uses.
-#[cfg_attr(
-    not(any(target_os = "macos", test)),
-    expect(dead_code, reason = "only the macOS menu uses text so far")
-)]
 pub fn t(id: &str) -> String {
     t_with(id, &[])
 }
 
 /// The text for message `id`, with its variables. Numbers are passed as
 /// numbers, so plurals work.
-#[cfg_attr(
-    not(any(target_os = "macos", test)),
-    expect(dead_code, reason = "only the macOS menu uses text so far")
-)]
 pub fn t_with(id: &str, values: &[(&str, FluentValue)]) -> String {
     let message = BUNDLE
         .get_message(id)
@@ -62,7 +53,7 @@ pub fn t_with(id: &str, values: &[(&str, FluentValue)]) -> String {
 mod tests {
     #[test]
     fn every_message_the_core_uses_exists() {
-        let sources = [include_str!("menu.rs")];
+        let sources = [include_str!("menu.rs"), include_str!("uninstalling.rs")];
         let ids = sources
             .iter()
             .flat_map(|source| {
