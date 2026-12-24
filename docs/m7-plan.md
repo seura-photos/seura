@@ -149,7 +149,8 @@ Lettered pull requests, one per issue:
 - **Released:** the spec's status from draft to released, a changelog, and the tag `v1.0.0` in `seura-photos/edit-format`. From then on, changes follow its versioning rules.
 - **The schemas frozen:** `1.0.json` and `1.x-reader.json` on the website match the release, and never change again (website CLAUDE.md, "Site rules").
 - **Seura's submodule** points at the tag.
-- **Done when:** the tag is published with Nevada's go-ahead, and `check.py` from the tag passes every edit file in Nevada's library, read only.
+- **When:** the tag waits until after the beta, and probably until the official 1.0 release (Nevada, 2026-12-24), so a gap the beta turns up can still be fixed. In M7, the open questions are settled with the design session, Seura and `check.py` are updated to match, and the release is prepared. The status, the tag and Seura's submodule change just before the 1.0 build.
+- **Done when:** in M7, the questions are settled, the design session has reviewed the formulas appendix, and `check.py` passes every edit file in Nevada's library, read only. At the release, the tag is published with Nevada's go-ahead, and `check.py` from the tag passes them again.
 
 ### 12. The user guide (#281)
 
