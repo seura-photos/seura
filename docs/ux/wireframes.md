@@ -121,3 +121,22 @@ A single centered card: title; two sentences (what the app does; originals are n
 - **Buttons:** Export edited photos first… on the left; Cancel and the main button (danger style, disabled until something is chosen) on the right. Cancel has the focus. The main button says what it does: Move to Recycle Bin (Trash on the Mac) for edit files alone; Clear the cache for the cache alone, since it's deleted, not moved; Clean up for both; and Reset Seura… when that's ticked, since it asks once more.
 - **A full reset** asks once more: "Seura will forget your library and settings and start again with the Welcome screen. Your photos aren't touched." Then, with Edit files unticked, "Your edits, tags, and ratings stay beside your photos.", or, ticked, "Your edits, tags, and ratings go to the Recycle Bin" (Trash on the Mac). Then it does.
 - **What was left:** the message afterwards counts the edit files that stayed and why (read-only folder, no Recycle Bin, macOS's refusal, drive not connected). After a full reset, a dialog says so before the Welcome screen: "Seura was reset, but some things were left".
+
+## 11. Uninstalling on Windows (CLN-5)
+
+One page in the uninstaller, in place of Tauri's confirmation page, with standard Windows controls. Its texts are in the installer's language file or the app's catalog, not in the script (ACC-5).
+
+- **Title:** "Uninstall Seura Photos". **Under it:** "Choose what else to remove."
+- **First line:** "This removes the program. Your photos are never touched. Also remove:"
+- **Checkboxes:**
+  - ☐ "Edit files: your edits, tags, and ratings"
+  - ☑ "The cache: thumbnails (1.2 GB)"
+  - ☐ "Seura's settings, presets, and cache". Ticking it ticks the cache and locks it, as in Clean up.
+- **Preview,** below, in a space that fits its longest text so nothing moves (INT-7), one line for each that applies:
+  - Edit files unticked: "Your edits, tags, and ratings stay beside your photos. If you install Seura again, they'll be there."
+  - Edit files ticked: "240 photos will lose their edits, tags, or ratings. 251 edit files go to the Recycle Bin." Then, where they apply, "11 of them are for photos that were moved, renamed, or deleted." and "12 more are on a drive that isn't connected, so they'll be left." Always: "To keep edited copies, cancel, open Seura, and export them first."
+  - Settings ticked: "Settings, presets, marks from reviews, and edit files Seura couldn't read go to the Recycle Bin."
+- **While counting:** "Counting edit files…", with Uninstall off. After 10 seconds, or if counting fails: "Couldn't count the edit files. All of them go to the Recycle Bin.", and Uninstall is on.
+- **Buttons:** Uninstall and Cancel.
+- **If the clean-up fails,** before the program is removed: "Seura couldn't remove everything you chose: [reason]. Uninstall the program anyway? If you choose No, Seura stays installed, and you can try again." Yes and No; No is the default.
+- **If edit files were left,** before the uninstaller closes: "Seura Photos was uninstalled, but some edit files were left beside your photos." Then a line for each reason, with Clean up's words, and "Their names end in .seura.json."
