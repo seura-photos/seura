@@ -57,12 +57,13 @@ button {
    it never matches the button it's around, and white over photos. It needs
    4 px around a control: areas that scroll leave that much inside their
    edges, or they'd cut it off.
-   The Mac's web view doesn't count a focus Seura moves after a click as
-   :focus-visible (focusRing.ts). `:where` keeps these as easy to override as
-   the first. */
+   Neither web view counts a focus Seura moves after a click, as when a
+   dialog opens, as :focus-visible, so dialogs show it always; the Mac's
+   doesn't even after a key (focusRing.ts). `:where` keeps these as easy to
+   override as the first. */
 :focus-visible,
 :where(:root[data-keys]) :focus,
-:where(:root[data-mac] .dialog :is(button, input, select, textarea)):focus {
+:where(.dialog :is(button, input, select, textarea)):focus {
   outline: 2px solid var(--ring, var(--color-focus));
   outline-offset: 2px;
 }
@@ -214,6 +215,8 @@ textarea {
 .sidebar {
   grid-area: sidebar;
   overflow-y: auto;
+  /* A row the focus scrolls to isn't left under the sticky heading. */
+  scroll-padding: 3.5rem 0 0.25rem;
   /* No top padding: the sticky heading carries it. */
   padding: 0 0.625rem 1rem;
   background: var(--color-panel);
@@ -256,13 +259,18 @@ textarea {
   background: var(--color-panel);
 }
 
+/* 1rem, with the space below the tree above. */
+.sidebar-section + .sidebar-section .sidebar-heading {
+  padding-top: 0.75rem;
+}
+
 .section-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   /* As tall as the add button, whether a section has one or not. */
   min-height: var(--size-tier1-target);
-  padding: 0 0 0.25rem 0.5rem;
+  padding: 0 0 0 0.5rem;
 }
 
 /* Quiet buttons: the accent text color, no border (visual design). */
@@ -301,9 +309,10 @@ textarea {
   height: 1.125rem;
 }
 
+/* Room for the focus ring, which a heading would cover (ACC-3). */
 .folders {
   margin: 0;
-  padding: 0;
+  padding: 0.25rem 0;
   list-style: none;
 }
 
@@ -1628,6 +1637,20 @@ img.thumbnail-loading {
 .filmstrip-cell[aria-current="true"] {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* Selected and focused: the ring outside the selection's outline, so both
+   show. */
+.cell[aria-selected="true"]:is(:focus-visible, :root[data-keys] :focus) {
+  box-shadow:
+    0 0 0 2px var(--color-photo),
+    0 0 0 7px var(--color-focus);
+}
+
+.filmstrip-cell[aria-current="true"]:is(:focus-visible, :root[data-keys] :focus) {
+  box-shadow:
+    0 0 0 2px var(--color-panel),
+    0 0 0 6px var(--color-focus);
 }
 
 /* The first row pinned at the top and Revert at the bottom, the sections

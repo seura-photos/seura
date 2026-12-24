@@ -12,16 +12,14 @@ const MOVES = new Set([
 ]);
 
 /**
- * Shows the focus on a Mac. Seura moves it itself in dialogs, menus and the
- * grid, and after a click the Mac's web view doesn't count such a move as
+ * Shows the focus on a Mac. Seura moves it itself in menus and the grid, and
+ * after a click the Mac's web view doesn't count such a move as
  * `:focus-visible`, even when a key made it, so there was no ring to see.
- * `data-mac` shows it in dialogs always, as on Windows, and `data-keys`
- * everywhere, from a key that moves it to the next click. Windows' web view
- * needs neither.
+ * `data-keys` shows it, from a key that moves it to the next click. Windows'
+ * web view doesn't need it. Dialogs show it always, on both (index.css).
  */
 export function showFocus(system: string, root: HTMLElement = document.documentElement) {
   if (system !== "mac") return;
-  root.dataset.mac = "";
   const page = root.ownerDocument;
   // Capturing, since dialogs keep their keys from the window.
   page.addEventListener(

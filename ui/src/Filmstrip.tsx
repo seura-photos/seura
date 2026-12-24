@@ -34,6 +34,9 @@ export function Filmstrip({ photos, current, onChoose }: Props) {
     getScrollElement: () => strip.current,
     estimateSize: () => CELL + GAP,
     overscan: 4,
+    // The track's margin, which it doesn't count: a cell at the right edge
+    // was cut off by half of it.
+    scrollPaddingEnd: 16,
   });
 
   // The current photo stays in view as the Editor moves through them.

@@ -11,7 +11,6 @@ describe("The focus ring on a Mac (ACC-1)", () => {
     // As a dialog does with its keys.
     page.body.addEventListener("keydown", (event) => event.stopPropagation());
     showFocus("mac", root);
-    expect("mac" in root.dataset).toBe(true);
     press(page, "3");
     expect("keys" in root.dataset).toBe(false);
     press(page, "Tab");

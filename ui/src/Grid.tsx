@@ -98,6 +98,8 @@ export function Grid({
     estimateSize: () => step,
     overscan: 2,
     paddingStart: GAP,
+    // Room above a row scrolled to for its outlines, as there is below.
+    scrollPaddingStart: GAP,
   });
   useEffect(() => virtualizer.measure(), [step, virtualizer]);
   const items = virtualizer.getVirtualItems();
