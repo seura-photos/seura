@@ -19,6 +19,7 @@ use seura_image::Rgba8;
 use sha2::{Digest, Sha256};
 
 use crate::index::{FileTime, PhotoId};
+use crate::platform::is_streamed;
 
 /// A thumbnail no photo uses is deleted once it's been left alone this long,
 /// so a photo that's out of the library only for a while (a folder renamed
@@ -369,9 +370,14 @@ impl Drop for ThumbnailWorkers {
 }
 
 /// A cloud-only photo's thumbnail comes from the system, which keeps the
-/// sync service's preview; the photo itself is never read (LIB-9).
+/// sync service's preview; the photo itself is never read (LIB-9). On Google
+/// Drive's streaming drive, only a thumbnail Windows already keeps: making
+/// one there would download the photo (#162).
 fn from_system(cache: &ThumbnailCache, job: &Job) -> Outcome {
-    let Some(image) = seura_image::system_thumbnail(&job.path, seura_image::THUMBNAIL_SIZE) else {
+    let kept_only = is_streamed(&job.path);
+    let Some(image) =
+        seura_image::system_thumbnail(&job.path, seura_image::THUMBNAIL_SIZE, kept_only)
+    else {
         return Outcome::CloudOnly;
     };
     cache.store_from_system(job, image)

@@ -10,8 +10,13 @@ use crate::raster::Rgba8;
 /// The system's thumbnail for a file, at least `size` pixels on its long
 /// edge where available, or `None` if there isn't one without reading the
 /// file (never an icon in its place).
-pub fn system_thumbnail(path: &Path, size: u32) -> Option<Rgba8> {
-    platform::thumbnail(path, size)
+///
+/// With `kept_only`, only one the system already keeps, such as one Explorer
+/// has shown. For Google Drive on Windows: it isn't a Cloud Files service, so
+/// Windows makes a missing thumbnail by reading the photo, and Drive then
+/// downloads all of it (measured, #162).
+pub fn system_thumbnail(path: &Path, size: u32, kept_only: bool) -> Option<Rgba8> {
+    platform::thumbnail(path, size, kept_only)
 }
 
 #[cfg(target_os = "windows")]
@@ -28,13 +33,13 @@ mod platform {
     use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
     use windows::Win32::UI::Shell::{
         IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK,
-        SIIGBF_THUMBNAILONLY,
+        SIIGBF_INCACHEONLY, SIIGBF_THUMBNAILONLY,
     };
     use windows::core::HSTRING;
 
     use crate::raster::Rgba8;
 
-    pub fn thumbnail(path: &Path, size: u32) -> Option<Rgba8> {
+    pub fn thumbnail(path: &Path, size: u32, kept_only: bool) -> Option<Rgba8> {
         unsafe {
             // A single-threaded apartment: in a multithreaded one, the shell
             // returns no thumbnail for cloud-only files (checked on Nevada's
@@ -44,7 +49,10 @@ mod platform {
                 SHCreateItemFromParsingName(&HSTRING::from(path), None).ok()?;
             let side = i32::try_from(size).ok()?;
             // A thumbnail only: never the file type's icon instead.
-            let flags = SIIGBF(SIIGBF_THUMBNAILONLY.0 | SIIGBF_BIGGERSIZEOK.0);
+            let mut flags = SIIGBF(SIIGBF_THUMBNAILONLY.0 | SIIGBF_BIGGERSIZEOK.0);
+            if kept_only {
+                flags = SIIGBF(flags.0 | SIIGBF_INCACHEONLY.0);
+            }
             let bitmap = factory.GetImage(SIZE { cx: side, cy: side }, flags).ok()?;
             let image = pixels(bitmap);
             let _ = DeleteObject(HGDIOBJ(bitmap.0));
@@ -139,8 +147,12 @@ mod platform {
     const WAIT: Duration = Duration::from_secs(30);
 
     /// Quick Look's thumbnail, which for a cloud-only file comes from the
-    /// sync service's File Provider, as Finder shows it.
-    pub fn thumbnail(path: &Path, size: u32) -> Option<Rgba8> {
+    /// sync service's File Provider, as Finder shows it. Quick Look can't be
+    /// asked only for what it keeps; no service on the Mac needs that.
+    pub fn thumbnail(path: &Path, size: u32, kept_only: bool) -> Option<Rgba8> {
+        if kept_only {
+            return None;
+        }
         let url = NSURL::fileURLWithPath(&NSString::from_str(path.to_str()?));
         let side = CGFloat::from(size as f32);
         // A thumbnail only: never the file type's icon instead.
@@ -233,7 +245,7 @@ mod platform {
 
     use crate::raster::Rgba8;
 
-    pub fn thumbnail(_path: &Path, _size: u32) -> Option<Rgba8> {
+    pub fn thumbnail(_path: &Path, _size: u32, _kept_only: bool) -> Option<Rgba8> {
         None
     }
 }
@@ -260,7 +272,7 @@ mod tests {
             .unwrap();
         std::fs::write(&path, bytes).unwrap();
 
-        let image = system_thumbnail(&path, 256).expect("a thumbnail");
+        let image = system_thumbnail(&path, 256, false).expect("a thumbnail");
 
         assert!(
             image.width.max(image.height) <= 512,
