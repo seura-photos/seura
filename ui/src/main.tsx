@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { commands } from "./bindings";
+import { keepDialogKeys } from "./dialogKeys";
 import { setRegion } from "./format";
 import { setPseudo } from "./messages";
 import { SettingsWindow } from "./Settings";
@@ -18,6 +19,7 @@ if (root === null) {
 followTextScale();
 
 suppressWebViewMenu();
+keepDialogKeys();
 
 // The Mac's Settings window loads the same page with #settings (SET-2). It
 // doesn't run the store's start, so it sets its text and formats itself

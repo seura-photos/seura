@@ -6,6 +6,7 @@ import { ConfirmEnhance } from "./ConfirmEnhance";
 import { ConfirmOpen } from "./ConfirmOpen";
 import { ConfirmRemove } from "./RemoveFolder";
 import type { Deleting, FolderInfo } from "./bindings";
+import { dialogKeys, keepDialogKeys } from "./dialogKeys";
 import { useStore } from "./store";
 
 vi.mock("./bindings", () => ({ commands: {} }));
@@ -86,4 +87,56 @@ describe("A dialog's keys stay in it (ACC-1, #120)", () => {
       window.removeEventListener("keydown", behind);
     });
   }
+});
+
+describe("Without the focus, an open dialog still keeps its keys (ACC-1)", () => {
+  afterEach(cleanup);
+  keepDialogKeys();
+
+  function open(close = vi.fn()) {
+    render(
+      <div className="dialog-backdrop" data-testid="beside">
+        <div className="dialog" role="dialog" onKeyDown={(event) => dialogKeys(event, close)}>
+          <p>Blank</p>
+          <p style={{ userSelect: "text" }}>A path</p>
+          <button type="button">First</button>
+          <button type="button">Last</button>
+        </div>
+      </div>,
+    );
+    return close;
+  }
+
+  it("a click beside it or on its blank parts leaves the focus where it is", () => {
+    open();
+    // False when the default, taking the focus away, was prevented.
+    expect(fireEvent.mouseDown(screen.getByTestId("beside"))).toBe(false);
+    expect(fireEvent.mouseDown(screen.getByText("Blank"))).toBe(false);
+    expect(fireEvent.mouseDown(screen.getByText("A path"))).toBe(true);
+    expect(fireEvent.mouseDown(screen.getByText("Last"))).toBe(true);
+  });
+
+  it("a key goes to the dialog, not to the views behind", () => {
+    const behind = vi.fn();
+    window.addEventListener("keydown", behind);
+    const close = open();
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.keyDown(document.body, { key: "3" });
+    fireEvent.keyDown(document.body, { key: "z", ctrlKey: true });
+    expect(behind).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByText("First"));
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(close).toHaveBeenCalledOnce();
+
+    // In a view the dialog is in, as the Editor's are.
+    fireEvent.keyDown(screen.getByTestId("beside").parentElement as HTMLElement, { key: "3" });
+    expect(behind).not.toHaveBeenCalled();
+
+    cleanup();
+    fireEvent.keyDown(document.body, { key: "3" });
+    expect(behind).toHaveBeenCalledOnce();
+    window.removeEventListener("keydown", behind);
+  });
 });
