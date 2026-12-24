@@ -271,7 +271,7 @@ describe("Viewer (BRW-5)", () => {
     ).toBeTruthy();
   });
 
-  it("shows problems with the photo's files in the notice bar, above the photo (INT-6)", async () => {
+  it("shows problems with the photo's files in the notice bar, in the Info panel (INT-6)", async () => {
     mocks.photoNotices.mockImplementation((id: number) =>
       Promise.resolve({ status: "ok", data: { notShown: 0, originalChanged: id === 2 } }),
     );
@@ -279,11 +279,9 @@ describe("Viewer (BRW-5)", () => {
     const bar = await screen.findByText(
       "This photo was changed by another program; edits may not line up.",
     );
-    // At the top of the photo area, before the stage, which fits below it.
-    const main = bar.closest(".viewer-main");
-    expect(main?.firstElementChild?.classList.contains("notice-bar")).toBe(true);
-    // The arrows are placed in the whole area, so the bar doesn't move them.
-    expect(screen.getByRole("button", { name: "Next photo" }).parentElement).toBe(main);
+    // Not in the photo area, so the photo and the arrows stay put (INT-7).
+    expect(bar.closest(".info-panel")).not.toBeNull();
+    expect(bar.closest(".viewer-main")).toBeNull();
     // Only a problem to act on takes the danger colour.
     expect(bar.closest(".notice-bar")?.classList.contains("warning")).toBe(false);
     // It's about the photo shown: the next one has none.

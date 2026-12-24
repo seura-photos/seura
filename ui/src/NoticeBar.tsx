@@ -1,14 +1,15 @@
 import { Info, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { commands, type PhotoInfo, type PhotoNotices } from "./bindings";
 import { t } from "./messages";
 import { useStore } from "./store";
 
 /**
  * Problems with the files of the photos `ids` (the Library's selection, or
- * the Viewer's photo), at the bottom of the photo area in the Library, so
- * the photos stay put (INT-7), and at the top elsewhere, never a blocking
- * dialog (user flows, flow 11; INT-6). An edit file that can't be read
+ * the photo shown), never a blocking dialog. In the Library and the Viewer
+ * it's at the bottom of the Info panel, where it covers and moves nothing
+ * (INT-7); the Editor and Review have no panel, so it's above the photo
+ * (user flows, flow 11; INT-6). An edit file that can't be read
  * offers Start over; afterwards the bar says where the old file went, with
  * Show in folder (FIL-4). For one photo, it also says when its edit file
  * has edits Seura can't show (FIL-5), and when another program has changed
@@ -25,7 +26,7 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
 
   if (kept !== null) {
     return (
-      <Bar>
+      <div className="notice-bar" role="status">
         <Info className="icon" aria-hidden />
         <p>{t("start-over-kept", { count: kept.length })}</p>
         <button
@@ -39,7 +40,7 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
         >
           {t("start-over-show")}
         </button>
-      </Bar>
+      </div>
     );
   }
 
@@ -49,25 +50,27 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
     return (
       <>
         {notices.originalChanged && (
-          <Bar level="caution">
+          <div className="notice-bar caution" role="status">
             <TriangleAlert className="icon" aria-hidden />
             <p>{t("notice-original-changed")}</p>
-          </Bar>
+          </div>
         )}
         {notices.notShown > 0 && (
-          <Bar>
+          <div className="notice-bar" role="status">
             <Info className="icon" aria-hidden />
             <p>{t("notice-not-shown", { count: notices.notShown })}</p>
-          </Bar>
+          </div>
         )}
       </>
     );
   }
   return (
-    <Bar level="warning">
+    <div className="notice-bar warning" role="alert">
       <TriangleAlert className="icon" aria-hidden />
       <p>
-        {t("start-over-unreadable", { count: unreadable.length, name: unreadable[0]?.name ?? "" })}
+        {ids.length === 1
+          ? t("start-over-unreadable")
+          : t("start-over-unreadable-selected", { count: unreadable.length })}
       </p>
       <button
         type="button"
@@ -76,31 +79,6 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
       >
         {t("start-over")}
       </button>
-    </Bar>
-  );
-}
-
-/** How long clicks go through a bar that has just appeared, in milliseconds. */
-const ARRIVING_FOR = 500;
-
-/**
- * One notice. In the Library it appears over the photo that was just clicked,
- * if that's in the bottom row, so at first clicks go through it: the second
- * click of a double-click opens the photo, and never lands on Start over,
- * which acts at once (INT-6).
- */
-function Bar({ level, children }: { level?: "caution" | "warning"; children: ReactNode }) {
-  const [arriving, setArriving] = useState(true);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setArriving(false), ARRIVING_FOR);
-    return () => window.clearTimeout(timer);
-  }, []);
-  return (
-    <div
-      className={["notice-bar", level, arriving && "arriving"].filter(Boolean).join(" ")}
-      role={level === "warning" ? "alert" : "status"}
-    >
-      {children}
     </div>
   );
 }

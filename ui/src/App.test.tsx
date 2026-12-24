@@ -989,14 +989,14 @@ describe("App", () => {
 
     act(() => useStore.getState().selectPhoto(2, { toggle: true, range: false }));
     const bar = await screen.findByRole("alert");
-    expect(bar.textContent).toContain("The edit file for IMG_2.jpg can't be read");
-    // Below the photos, so they don't move (INT-7).
-    const grid = screen.getByRole("grid");
-    expect(grid.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Clicks go through it at first, so a double-click on a photo beneath it
-    // can't press Start over.
-    expect(bar.classList.contains("arriving")).toBe(true);
-    await waitFor(() => expect(bar.classList.contains("arriving")).toBe(false));
+    expect(bar.textContent).toContain(
+      "1 of these photos has an edit file that can't be read, so its edits",
+    );
+    // In the Info panel, where it moves and covers nothing (INT-7).
+    expect(bar.closest(".info-panel")).not.toBeNull();
+    // Alone, it's "This photo".
+    act(() => useStore.getState().selectPhoto(2, { toggle: false, range: false }));
+    expect(bar.textContent).toContain("This photo's edit file can't be read, so its edits");
     // Start over is the confirmation; only the unreadable photo is sent.
     mocks.photos = [photo(1), photo(2)];
     fireEvent.click(within(bar).getByRole("button", { name: "Start over" }));

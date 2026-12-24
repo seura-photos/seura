@@ -1,5 +1,5 @@
 import { Cloud, Lock, Plus, X } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { commands, type PhotoDetails, type SelectionSummary, type TagCount } from "./bindings";
 import { formatBytes, formatDateTime, formatDateTimeRange, formatNumber } from "./format";
 import { t } from "./messages";
@@ -19,6 +19,8 @@ type Props = {
   preview?: boolean;
   /** The folder the photo is in (Viewer). */
   folder?: boolean;
+  /** Pinned to the bottom, below the details that scroll: the notice bar. */
+  children?: ReactNode;
 };
 
 type Shown =
@@ -34,7 +36,7 @@ type Shown =
  * remove (TAG-3, TAG-4, TAG-8). A cloud-only photo's metadata isn't read,
  * which would download it (LIB-9).
  */
-export function InfoPanel({ ids, version, preview = false, folder = false }: Props) {
+export function InfoPanel({ ids, version, preview = false, folder = false, children }: Props) {
   const [shown, setShown] = useState<Shown>({ kind: "none" });
   const key = ids.join(",");
 
@@ -67,13 +69,16 @@ export function InfoPanel({ ids, version, preview = false, folder = false }: Pro
 
   return (
     <aside className="info-panel" aria-label={t("info-label")}>
-      {shown.kind === "photo" ? (
-        <Photo details={shown.details} preview={preview} folder={folder} />
-      ) : shown.kind === "several" ? (
-        <Several ids={shown.ids} summary={shown.summary} />
-      ) : (
-        <p className="info-empty">{t("info-nothing")}</p>
-      )}
+      <div className="info-details">
+        {shown.kind === "photo" ? (
+          <Photo details={shown.details} preview={preview} folder={folder} />
+        ) : shown.kind === "several" ? (
+          <Several ids={shown.ids} summary={shown.summary} />
+        ) : (
+          <p className="info-empty">{t("info-nothing")}</p>
+        )}
+      </div>
+      <div className="info-notices">{children}</div>
     </aside>
   );
 }

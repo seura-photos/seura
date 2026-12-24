@@ -469,15 +469,12 @@ export function Library({ inert = false }: { inert?: boolean }) {
         ) : (
           <p className="empty">{t("library-pick-folder")}</p>
         )}
-        {/* At the bottom, so the photos stay put as it comes and goes with
-            the selection (INT-7), and the message just above it. */}
-        <div className="library-notices">
-          <Message />
-          {folders.length > 0 && shown && <NoticeBar ids={[...selection.ids]} photos={photos} />}
-        </div>
+        <Message />
       </main>
 
-      <InfoPanel ids={[...selection.ids]} version={photos} preview />
+      <InfoPanel ids={[...selection.ids]} version={photos} preview>
+        <NoticeBar ids={[...selection.ids]} photos={photos} />
+      </InfoPanel>
 
       {photoMenu && (
         <PhotoMenu ids={photoMenu.ids} x={photoMenu.x} y={photoMenu.y} onClose={closePhotoMenu} />

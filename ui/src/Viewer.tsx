@@ -213,10 +213,8 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
         <MoreButton />
       </header>
 
-      {/* The notice bar pushes the photo down rather than covering it
-          (INT-6); the message is over the photo, near its bottom. */}
+      {/* The message is over the photo, near its bottom (INT-6). */}
       <div className="viewer-main">
-        <NoticeBar ids={[photo.id]} photos={photos} />
         <div
           ref={stage}
           className={isZoomed ? "viewer-stage zoomed" : "viewer-stage"}
@@ -252,33 +250,33 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
               <p>{message}</p>
             </div>
           )}
+          <button
+            type="button"
+            className="viewer-nav viewer-previous"
+            aria-label={t("viewer-previous")}
+            title={t("viewer-previous")}
+            disabled={!previous}
+            onClick={() => move(previous?.id)}
+          >
+            <ChevronLeft className="icon" aria-hidden />
+          </button>
+          <button
+            type="button"
+            className="viewer-nav viewer-next"
+            aria-label={t("viewer-next")}
+            title={t("viewer-next")}
+            disabled={!next}
+            onClick={() => move(next?.id)}
+          >
+            <ChevronRight className="icon" aria-hidden />
+          </button>
         </div>
-        {/* Centred on the whole photo area, so they stay put as the notice bar
-            comes and goes (INT-7). */}
-        <button
-          type="button"
-          className="viewer-nav viewer-previous"
-          aria-label={t("viewer-previous")}
-          title={t("viewer-previous")}
-          disabled={!previous}
-          onClick={() => move(previous?.id)}
-        >
-          <ChevronLeft className="icon" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className="viewer-nav viewer-next"
-          aria-label={t("viewer-next")}
-          title={t("viewer-next")}
-          disabled={!next}
-          onClick={() => move(next?.id)}
-        >
-          <ChevronRight className="icon" aria-hidden />
-        </button>
         <Message since={openedAt} />
       </div>
 
-      <InfoPanel ids={[photo.id]} version={photos} folder />
+      <InfoPanel ids={[photo.id]} version={photos} folder>
+        <NoticeBar ids={[photo.id]} photos={photos} />
+      </InfoPanel>
       {menu && <PhotoMenu ids={[photo.id]} x={menu.x} y={menu.y} onClose={() => setMenu(null)} />}
 
       <footer className="status-bar viewer-status">
