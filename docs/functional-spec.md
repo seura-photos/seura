@@ -168,6 +168,12 @@ The app is opinionated (product brief principle 7; decision 0007): it defines on
 - **INT-6 Messages and notices.** Two kinds, kept apart so neither hides the other, and the same in the Library and the Viewer:
   - **Problems with the selected photos' files** (FIL-4, FIL-5, FIL-7) show in the notice bar at the top of the photo area for as long as those photos are selected. In the Viewer the photo fits below the bar, never under it.
   - **The result of the last action,** when it isn't visible on its own (photos moved to the Trash, an undo, photos skipped as read-only, a folder added), or when it was done with a key ("Rated 3 photos 3 stars", "Rotated 2 photos", "Added the tag beach to 5 photos"), shows as a brief message near the bottom of the photo area, centered, for about 6 seconds or until the next action. It never blocks anything and is announced to screen readers. A key gives no feedback where the user is looking, and the photos it changed may be off screen; a click on a star or a chip changes what's under the pointer, so it needs no message. A new message replaces the one before, so rating photo after photo by key shows only the latest.
+- **INT-7 Nothing moves when you choose.** Selecting, ticking, focusing, or typing changes what a control shows, never where the other controls are, so the pointer stays over what the user aimed at. Nevada's rule, 2026-12-23. In practice:
+  - Text that changes with a choice, such as a preview or an error, has room kept for its longest version, or takes the place of the text it replaces. Room is kept for text at its usual size and may grow with larger text or a longer translation.
+  - A choice that doesn't apply is turned off, not hidden.
+  - A dialog keeps its size and place while it's open.
+  - Moving the focus with Tab never changes a choice.
+  - Detail that a choice turns on (INT-4), such as an effect's strength slider, and folders that expand in the sidebar, open directly below what was clicked. That control and everything above it stay where they are.
 
 ## Performance targets
 
@@ -198,7 +204,7 @@ The app should feel at home on each platform and be usable without a mouse or wi
 
 - **ACC-1 Keyboard.** Everything can be done from the keyboard. Shortcuts follow each platform: Cmd on macOS, Ctrl on Windows.
 - **ACC-2 Screen readers.** Every control has a label, and thumbnails are announced by file name, date, and rating.
-- **ACC-3 Display.** Text and controls meet WCAG AA contrast, scale with the system text size, and respect light or dark mode and reduced-motion settings.
+- **ACC-3 Display.** Text, controls, and the focus ring meet WCAG AA contrast, scale with the system text size, and respect light or dark mode and reduced-motion settings.
 - **ACC-4 Native pieces.** File and folder dialogs, notifications, and the Trash or Recycle Bin. On macOS, the menu bar, with the standard app, File, Edit, and Window menus. On Windows, no menu bar, as in most current Windows apps: commands for the whole app (About, and Settings and Clean up when they exist) are under a ⋯ button at the right end of the toolbar, in every view. Each platform has one place for them, never both.
 - **ACC-5 Language.** English only in v1, with all text kept in message catalogs, never in code, so translations can be added later. The interface and the core (menus, dialogs, notifications) share one catalog format, and it handles each language's plural forms and word order: "1 photo" and "214 photos" are one message, not a word with an "s" appended.
 - **ACC-6 Regional formats.** Dates, times, numbers, and file sizes follow the operating system's region settings, even while the interface is in English. A German region shows `12.07.2026, 18:42` and `2,1 MB`; a US region shows `Jul 12, 2026, 6:42 PM` and `2.1 MB`. Date fields drawn by the web view itself, such as the filter's, follow the region too where the platform allows it; where one can't, that's recorded as a known limitation.
@@ -263,4 +269,6 @@ The app should feel at home on each platform and be usable without a mouse or wi
 | Sort order and thumbnail size | One app-wide sort order (BRW-2); thumbnails 96 to 256 px, default 160 (BRW-3). |
 | HEIC and JPEG pairs | Both shown, as separate files (LIB-8); may be revisited after 1.0. |
 | Interface model | Opinionated: one fixed layout per view, action tiers by frequency, process order, no modes (INT-1 to INT-4, decision 0007). |
+| Focus ring | Text-colored with a 2 px gap, instead of the accent: easy to miss on blue buttons (found by Nevada), and too faint on dark mode's surfaces. 2026-12-23. |
+| Nothing moves when you choose | Nevada's rule, 2026-12-23, first applied to Clean up (#309) and the custom export size (#313) (INT-7). |
 | Guided flow | A Review flow for sorting and lightly fixing batches of photos (REV-1 to REV-6). |

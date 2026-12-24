@@ -23,7 +23,8 @@ Two sets of tokens, light and dark; the app follows the operating system's setti
 | border | `#D6D6D6` | `#3A3A3A` | Dividers and control outlines |
 | text | `#1B1B1B` | `#ECECEC` | Primary text |
 | textSecondary | `#5E5E5E` | `#A0A0A0` | Labels, counts, metadata |
-| accent | `#3352CC` | `#3D5BE0` | Main action fill, selection outline, focus ring (white text on it) |
+| accent | `#3352CC` | `#3D5BE0` | Main action fill, selection outline (white text on it) |
+| focus | `#1B1B1B` | `#ECECEC` | Focus ring (Components) |
 | accentText | `#3352CC` | `#8EA6FF` | Links and quiet buttons |
 | accentSubtle | `#E3E8FA` | `#26304F` | Selected rows, banners, effects that are on |
 | accentHover, accentPressed | `#2B47B8`, `#243DA3` | `#4A67E8`, `#3550C4` | Primary buttons on hover and while pressed |
@@ -57,6 +58,7 @@ Details the tokens alone don't settle, decided while building M3.
   - **Primary:** accentHover and accentPressed (white text at 7.8:1 and 9.3:1 in light, 4.8:1 and 6.8:1 in dark).
   - **Danger:** dangerSubtleHover and dangerSubtlePressed (its text at 5.1:1 and 4.7:1 in light, 4.9:1 and 6.4:1 in dark).
   - Disabled buttons show neither. Nothing moves or scales when pressed, and the change is immediate, with no transition.
+- **Focus ring:** 2 px in focus, with a 2 px gap, on every control. It's nearly black in light mode and nearly white in dark, so it never matches the button it surrounds: about 14:1 or more against light mode's backgrounds and 11:1 or more against dark's. The accent marks what's selected or on; the ring marks where the keyboard is. It used to be in accent, which was the same blue as a main button and only 2.4:1 on surface in dark mode, below the 3:1 a focus indicator needs (WCAG 1.4.11). On the dark pills over photos it's focusOnPhoto (white) in both modes; on a red-eye circle, directly over a photo, white with a thin dark edge, as the circle itself has. The ring needs 4 px around a control, so scrolling areas leave at least that much room inside their edges and don't cut it off.
 - **Pointer:** the arrow over buttons and other controls, as native apps on both platforms use; the hand only over links.
 - **Confirmation card** (Revert to original, opening upward over the panel): surface background, border, the message's soft shadow, and 8 px corners, the panel's width less its padding, so it reads as on top of the content it covers. The question in primary text, Revert as a danger button, Cancel as a quiet button where the Revert button was. For screen readers, an alertdialog named by its question, with Cancel focused; Tab reaches Revert.
 - **Sidebar divider:** the 1 px border at rest; 2 px in accentText on hover, while dragging, and when focused, with the focus ring (wireframes, "Resizable sidebar"). Widths are the sidebar, sidebarMin, and sidebarMax tokens.
