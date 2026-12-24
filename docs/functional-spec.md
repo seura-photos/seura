@@ -188,7 +188,7 @@ These make "feels instant" testable. They are defined for a mid-range laptop fro
 Today's screens are larger and denser than in Picasa's time. Windows and macOS scale high-density screens (a 4K monitor typically behaves like 1920×1080 or 2560×1440, only sharper), so sizes in this spec are logical pixels.
 
 - **DSP-1 Crisp at any scaling.** Thumbnails, previews, and the edit view render at the screen's device pixel density, and all icons are vector graphics.
-- **DSP-2 Minimum window.** Every view works at 1280×720 logical pixels without overlapping, clipped, or truncated controls.
+- **DSP-2 Minimum window.** Every view works at 1280×720 logical pixels without overlapping, clipped, or truncated controls. This holds with the system's text size up to 200% (ACC-3): controls may wrap to more lines then, and areas may scroll, but nothing overlaps or is cut off.
 - **DSP-3 Room goes to photos.** Layouts are designed for 1920×1080 and 2560×1440 logical. Extra space goes to the photos (more grid columns, larger default thumbnails, a larger photo area), not to additional controls. Side panels may widen modestly with the window; control sizes stay the same.
 - **DSP-4 Thumbnail resolution.** Cached thumbnails are generated large enough for 2× displays at the largest thumbnail size.
 
