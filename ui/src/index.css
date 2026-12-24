@@ -344,6 +344,8 @@ button {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  /* What the folder heading fits itself to. */
+  container-type: inline-size;
   background: var(--color-photo);
 }
 
@@ -452,6 +454,49 @@ button {
   padding: 1rem 1.5rem 0.5rem;
 }
 
+.heading-name {
+  display: flex;
+  flex: 1 1 0;
+  align-items: baseline;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+/* Where the photo area is narrow for the text size, the controls go on a line
+   of their own, and on more if that's too narrow too (#318). By the area's
+   width, never what's in it, so choosing a folder doesn't move the grid
+   (INT-7). A rem here is the text size's, unlike in a media query. */
+@container (width < 40rem) {
+  .folder-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .heading-name {
+    flex: none;
+  }
+
+  .folder-heading .view-controls {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  /* One that's wider than the area alone gets narrower. */
+  .view-controls > *,
+  .folder-heading .view-control :is(select, input) {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+/* Hardly any room, as at 200% in the smallest window. */
+@container (width < 14rem) {
+  .folder-heading {
+    padding-inline: 0.75rem;
+  }
+}
+
 /* The name stays on one line; the path and count take what's left, and
    give way first, ending in "…" (#72). A very long name gives way too. */
 .folder-heading .view-title {
@@ -466,12 +511,16 @@ button {
   display: flex;
   flex: 1 1 0;
   gap: 0.375rem;
-  min-width: 0;
+  /* The count's width: a long name is cut short before it. */
+  min-width: min-content;
   white-space: nowrap;
 }
 
 /* The path gives way; the count beside it stays whole (Nevada, #72). */
 .folder-heading .meta-path {
+  /* As long as it is, but counting for nothing in the least width above. */
+  flex: 0 1 max-content;
+  width: 0;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

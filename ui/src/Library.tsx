@@ -353,26 +353,28 @@ export function Library({ inert = false }: { inert?: boolean }) {
           <>
             <NoticeBar ids={[...selection.ids]} photos={photos} />
             <div className="folder-heading">
-              {/* In full on hover, wherever they're cut short (#72). */}
-              <h1 className="view-title" title={shown.title}>
-                {shown.title}
-              </h1>
-              <span
-                className="meta"
-                title={
-                  "path" in shown
-                    ? `${shown.path} ${t("heading-separator")} ${shown.meta}`
-                    : shown.meta
-                }
-              >
-                {"path" in shown && (
-                  <>
-                    <span className="meta-path">{shown.path}</span>
-                    <span aria-hidden>{t("heading-separator")}</span>
-                  </>
-                )}
-                <span className="meta-count">{shown.meta}</span>
-              </span>
+              <div className="heading-name">
+                {/* In full on hover, wherever they're cut short (#72). */}
+                <h1 className="view-title" title={shown.title}>
+                  {shown.title}
+                </h1>
+                <span
+                  className="meta"
+                  title={
+                    "path" in shown
+                      ? `${shown.path} ${t("heading-separator")} ${shown.meta}`
+                      : shown.meta
+                  }
+                >
+                  {"path" in shown && (
+                    <>
+                      <span className="meta-path">{shown.path}</span>
+                      <span aria-hidden>{t("heading-separator")}</span>
+                    </>
+                  )}
+                  <span className="meta-count">{shown.meta}</span>
+                </span>
+              </div>
               <div className="view-controls">
                 <button
                   type="button"
