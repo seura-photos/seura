@@ -413,6 +413,10 @@ button {
 .library-notices .notice-bar {
   margin: 0.5rem 1.5rem 0.75rem;
   box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
+}
+
+/* Just appeared, clicks go through to the photo beneath (NoticeBar). */
+.library-notices .notice-bar:not(.arriving) {
   pointer-events: auto;
 }
 

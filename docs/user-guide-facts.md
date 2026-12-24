@@ -333,7 +333,7 @@ Wording and structure are the design session's. Things not built yet are collect
 
 ## Problems with files
 
-- Shown in a notice bar at the top of the photo area, in the Library and Viewer, never a blocking dialog. Results of actions show as a brief message near the bottom for about 6 seconds. [INT-6; flows, flow 11]
+- Shown in a notice bar, at the bottom of the photo area in the Library and at the top in the Viewer, the Editor and Review, never a blocking dialog. Results of actions show as a brief message near the bottom for about 6 seconds. [INT-6; flows, flow 11]
 - An unreadable edit file: "The edit file for IMG_1234.jpg can't be read, so the photo is shown unedited. Start over keeps that file aside, in Seura's folder, and begins again with no edits, tags, or rating." After Start over, "The old edit file is kept in "Unreadable edit files" in Seura's folder." with Show in folder. [FIL-4; en.ftl `start-over-*`]
 - A file that has become readable again by the time Start over runs is left as it is. [en.ftl `start-over-readable`]
 

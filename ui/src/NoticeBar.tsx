@@ -1,5 +1,5 @@
 import { Info, TriangleAlert } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { commands, type PhotoInfo, type PhotoNotices } from "./bindings";
 import { t } from "./messages";
 import { useStore } from "./store";
@@ -25,7 +25,7 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
 
   if (kept !== null) {
     return (
-      <div className="notice-bar" role="status">
+      <Bar>
         <Info className="icon" aria-hidden />
         <p>{t("start-over-kept", { count: kept.length })}</p>
         <button
@@ -39,7 +39,7 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
         >
           {t("start-over-show")}
         </button>
-      </div>
+      </Bar>
     );
   }
 
@@ -49,22 +49,22 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
     return (
       <>
         {notices.originalChanged && (
-          <div className="notice-bar caution" role="status">
+          <Bar level="caution">
             <TriangleAlert className="icon" aria-hidden />
             <p>{t("notice-original-changed")}</p>
-          </div>
+          </Bar>
         )}
         {notices.notShown > 0 && (
-          <div className="notice-bar" role="status">
+          <Bar>
             <Info className="icon" aria-hidden />
             <p>{t("notice-not-shown", { count: notices.notShown })}</p>
-          </div>
+          </Bar>
         )}
       </>
     );
   }
   return (
-    <div className="notice-bar warning" role="alert">
+    <Bar level="warning">
       <TriangleAlert className="icon" aria-hidden />
       <p>
         {t("start-over-unreadable", { count: unreadable.length, name: unreadable[0]?.name ?? "" })}
@@ -76,6 +76,31 @@ export function NoticeBar({ ids, photos }: { ids: number[]; photos: PhotoInfo[] 
       >
         {t("start-over")}
       </button>
+    </Bar>
+  );
+}
+
+/** How long clicks go through a bar that has just appeared, in milliseconds. */
+const ARRIVING_FOR = 500;
+
+/**
+ * One notice. In the Library it appears over the photo that was just clicked,
+ * if that's in the bottom row, so at first clicks go through it: the second
+ * click of a double-click opens the photo, and never lands on Start over,
+ * which acts at once (INT-6).
+ */
+function Bar({ level, children }: { level?: "caution" | "warning"; children: ReactNode }) {
+  const [arriving, setArriving] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setArriving(false), ARRIVING_FOR);
+    return () => window.clearTimeout(timer);
+  }, []);
+  return (
+    <div
+      className={["notice-bar", level, arriving && "arriving"].filter(Boolean).join(" ")}
+      role={level === "warning" ? "alert" : "status"}
+    >
+      {children}
     </div>
   );
 }

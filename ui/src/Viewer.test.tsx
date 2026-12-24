@@ -282,6 +282,8 @@ describe("Viewer (BRW-5)", () => {
     // At the top of the photo area, before the stage, which fits below it.
     const main = bar.closest(".viewer-main");
     expect(main?.firstElementChild?.classList.contains("notice-bar")).toBe(true);
+    // The arrows are placed in the whole area, so the bar doesn't move them.
+    expect(screen.getByRole("button", { name: "Next photo" }).parentElement).toBe(main);
     // Only a problem to act on takes the danger colour.
     expect(bar.closest(".notice-bar")?.classList.contains("warning")).toBe(false);
     // It's about the photo shown: the next one has none.

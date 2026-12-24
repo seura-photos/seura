@@ -252,27 +252,29 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
               <p>{message}</p>
             </div>
           )}
-          <button
-            type="button"
-            className="viewer-nav viewer-previous"
-            aria-label={t("viewer-previous")}
-            title={t("viewer-previous")}
-            disabled={!previous}
-            onClick={() => move(previous?.id)}
-          >
-            <ChevronLeft className="icon" aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="viewer-nav viewer-next"
-            aria-label={t("viewer-next")}
-            title={t("viewer-next")}
-            disabled={!next}
-            onClick={() => move(next?.id)}
-          >
-            <ChevronRight className="icon" aria-hidden />
-          </button>
         </div>
+        {/* Centred on the whole photo area, so they stay put as the notice bar
+            comes and goes (INT-7). */}
+        <button
+          type="button"
+          className="viewer-nav viewer-previous"
+          aria-label={t("viewer-previous")}
+          title={t("viewer-previous")}
+          disabled={!previous}
+          onClick={() => move(previous?.id)}
+        >
+          <ChevronLeft className="icon" aria-hidden />
+        </button>
+        <button
+          type="button"
+          className="viewer-nav viewer-next"
+          aria-label={t("viewer-next")}
+          title={t("viewer-next")}
+          disabled={!next}
+          onClick={() => move(next?.id)}
+        >
+          <ChevronRight className="icon" aria-hidden />
+        </button>
         <Message since={openedAt} />
       </div>
 

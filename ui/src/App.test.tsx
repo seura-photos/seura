@@ -993,6 +993,10 @@ describe("App", () => {
     // Below the photos, so they don't move (INT-7).
     const grid = screen.getByRole("grid");
     expect(grid.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Clicks go through it at first, so a double-click on a photo beneath it
+    // can't press Start over.
+    expect(bar.classList.contains("arriving")).toBe(true);
+    await waitFor(() => expect(bar.classList.contains("arriving")).toBe(false));
     // Start over is the confirmation; only the unreadable photo is sent.
     mocks.photos = [photo(1), photo(2)];
     fireEvent.click(within(bar).getByRole("button", { name: "Start over" }));
