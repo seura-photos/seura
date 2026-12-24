@@ -11,3 +11,4 @@
 - **Dropbox on Windows needed nothing:** scanning, badges and thumbnails downloaded none of 29 cloud-only photos, and Delete leaves them and says why.
 - **On the Mac, scanning and thumbnails download nothing** in either service. macOS asked for permission before a program could list each service's folder, and the listing hung without an error until it was answered. Seura still has to be tried there.
 - **A mistake, caught before it went into the design:** Claude Code told Nevada that Drive's settings don't hold its drive letter. They do, inside an undocumented binary value. Asking the volume is still the better way.
+- **Gray "In the cloud" tiles on Google Drive are acceptable for 1.0,** Nevada decided the same day, on Claude Code's recommendation, with the user guide explaining them. The alternative was a button that downloads a folder's photos to make their thumbnails, which would need a design.
