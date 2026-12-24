@@ -33,8 +33,8 @@ Measured 2026-10-18 on Tauri 2.12.1 with a 15-second run of the app: on Nevada's
 Things that are outside this decision because they aren't data:
 
 - **The installed program.** Tauri's per-user NSIS installer puts the program itself in `%LOCALAPPDATA%\Seura Photos`. That's where per-user Windows programs live; it's removed by uninstalling. On macOS the app lives wherever the user put the `.app`.
-- **GPU shader caches** the graphics system keeps for every program that uses the GPU, which Seura does for export and edited thumbnails (decision 0004). On Windows, Direct3D's `%LOCALAPPDATA%\D3DSCache\<hash>` (a folder per program, about 0.5 MB, found in the M5 audit, #231) and the graphics driver's own shared cache, such as `%LOCALAPPDATA%\NVIDIA\DXCache`; on macOS, Metal's cache in the per-user cache folder, named after the app's identifier. Seura doesn't write them and there's no supported way to move or turn them off, short of compiling every shader at each launch. They're small and rebuilt if deleted. The Windows uninstaller removes Seura's `D3DSCache` folder if it can identify it; the driver's shared caches can't be picked apart.
-- **The update installer,** downloaded to the system's temporary folder (SET-4) and deleted after installing; one left by an interrupted update is deleted at the next launch.
+- **GPU shader caches** the graphics system keeps for every program that uses the GPU, which Seura does for export and edited thumbnails (decision 0004). On Windows, Direct3D's `%LOCALAPPDATA%\D3DSCache\<hash>` (a folder per program, about 0.5 MB, found in the M5 audit, #231) and the graphics driver's own shared cache, such as `%LOCALAPPDATA%\NVIDIA\DXCache`; on macOS, Metal's cache in the per-user cache folder, named after the app's identifier. Seura doesn't write them and there's no supported way to move or turn them off, short of compiling every shader at each launch. They're small and rebuilt if deleted. The Windows uninstaller removes Seura's `D3DSCache` folder if it can identify it: the folder's name is a hash, but its files record the program's full path. Microsoft doesn't document that format, so a folder that can't be read, or that names any other program, is left alone; the driver's shared caches can't be picked apart.
+- **The update installer,** downloaded to the system's temporary folder (SET-4) and deleted after installing; one left by an interrupted update is deleted at the next launch, or by the uninstaller.
 - **System-wide records** the operating system keeps about every app, in its own files rather than ones named for Seura: Spotlight's index, the macOS "reopen at login" list, Windows' recent-programs lists. Seura can't control or remove these.
 
 ## Watch list
@@ -48,7 +48,8 @@ If one appears, minimize it if the platform allows, then add it to the table abo
 
 ## Removal
 
-- **Windows:** Tauri's NSIS uninstaller already offers to delete `%APPDATA%\app.seuraphotos.desktop` and `%LOCALAPPDATA%\app.seuraphotos.desktop`. That checkbox stays, as a safety net, since normally nothing is there. The WebView folder goes with the cache under CLN-2 and CLN-5.
+- **Windows:** the uninstaller (CLN-5) removes, without asking, the WebView folder, Seura's `D3DSCache` folder, a leftover update installer, and the installer's registry entries. If `%APPDATA%\app.seuraphotos.desktop` or `%LOCALAPPDATA%\app.seuraphotos.desktop` exists, it goes to the Recycle Bin: Seura never writes there, so whatever is in it is unexpected, and moving it can't lose anything.
+  Changed 2026-12-24: Tauri's "Delete the application data" checkbox, which covers only those two folders, was to stay as a safety net. It's removed, since beside Seura's own choices it would seem to mean the settings and edits. In Tauri's template the same checkbox also decides whether the installer's registry entries (install location and language) are removed, so that has to be kept without it.
 - **macOS:** there is no uninstaller; users drag the app to the Trash. If anything from the watch list ever appears, the full reset in Cleanup (CLN-2) removes it too.
 
 ## Alternatives considered
