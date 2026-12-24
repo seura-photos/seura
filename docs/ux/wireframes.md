@@ -102,7 +102,7 @@ A single centered card: title; two sentences (what the app does; originals are n
 
 ## 9. Settings (SET-2)
 
-- **One page, no tabs,** in SET-2's order, each section with a small heading; changes apply at once. macOS: a window (Cmd+,), with no buttons, as Mac settings are. Windows: a dialog (Ctrl+,, or ⋯ → Settings…) with Close.
+- **One page, no tabs,** in SET-2's order, each section with a small heading; changes apply at once. macOS: a window (Cmd+,), with no buttons, as Mac settings are. Windows: a dialog (Ctrl+,, or ⋯ → Settings…) with Close, its title 1rem above the first section, as in Export.
 - **Library folders:** the list, with each folder's photo count; Add folder… and Remove (removing a folder only stops showing it: its photos and edit files are untouched, and the confirmation says so).
 - **Cache:** where it is and how big; Move… (with progress) and Clear (with a confirmation saying it's rebuilt automatically).
 - **Seura's folder:** where it is (`Seura Photos` in the home folder), with Open folder.
