@@ -28,7 +28,7 @@ A single centered card: title; two sentences (what the app does; originals are n
 - **Marked photos** (REV-6) show dimmed with a red outline, as in the review.
 - **Folder header row:** name, path, count; then Filter, sort, and thumbnail size on the right.
 - **Filter controls** (FND-1), under the heading when Filter is open, always on two lines: Rating, Tags and Edits; then Taken from and to. At the default window size in English, the five controls on one line measured about 970 px against about 880 available, so they wrapped (#118). Two fixed lines keep the area's height the same as the window or the sidebar is resized (Nevada, 2026-10-28). The Tags control is at most 200 px wide, with a long tag cut off with "…" and shown in full in its list and tooltip. Where a line still doesn't fit, as with longer translated text (ACC-7) or a narrow window, it wraps rather than clipping anything.
-- **Notice bar** at the top of the photo area, above the heading, for problems with the selected photos' files (flow 11; INT-6).
+- **Notice bar** at the bottom of the photo area, over the grid's edge with the message's soft shadow, for problems with the selected photos' files (flow 11; INT-6). The grid never changes size, and has 80 px of room after its last row. The message shows just above the bar.
 - **Message** near the bottom of the photo area, centered, for the last action's result: "Added. Scanning for photos…", "Moved 3 photos to the Recycle Bin.", "Undid rating on 5 photos" (INT-6).
 - **Grid:** square cells, photos letterboxed inside; selected cell outlined in the accent color. Badges: edited (bottom left), rating (bottom right), unreadable edit file (top left, red), and a small cloud (top right, Lucide "cloud", in the same dark pill as the other badges) on a photo that's only in the cloud, with the tooltip and accessible name "In the cloud" (LIB-9). While the cell is hovered, the cloud moves just below the hover buttons, which take its place. Downloaded photos in synced folders show no cloud badge. A tile with no thumbnail at all still says "In the cloud" instead, as now. Hovering a cell shows rotate left, rotate right, and Enhance (32 px) on the photo (BRW-10, INT-5).
 - At 1920×1080: 7 columns of ~175 px thumbnails instead of 5 of ~140 px; same controls.
@@ -46,7 +46,7 @@ A single centered card: title; two sentences (what the app does; originals are n
 - **Toolbar:** back to the folder; file name; "37 of 214"; zoom group (−, Fit, 100%, +); rotate left and right; Enhance; Edit (primary); Export.
 - **Photo** centered on the dark surround, with 48 px previous and next buttons at the edges.
 - **Info panel** as in the Library, plus the folder as a link.
-- **Notice bar and message** as in the Library, over the photo area: the notice bar pushes the photo down rather than covering it.
+- **Notice bar and message:** the notice bar is at the top of the photo area, unlike the Library's, and the photo fits below it rather than under it; the message is near the bottom, over the photo. The arrows are centered on the whole photo area, so they stay put when the bar appears.
 - **Status bar:** zoom level and the main keys only.
 
 ## 5. Editor (EDT-*, PRE-*)
