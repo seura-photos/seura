@@ -783,6 +783,10 @@ button {
   max-height: calc(100% - 2rem);
 }
 
+.settings-dialog .dialog-title {
+  margin-bottom: 1rem;
+}
+
 .settings-dialog .settings-page {
   min-height: 0;
   overflow-y: auto;
