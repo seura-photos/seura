@@ -277,8 +277,8 @@ mod drive {
         root(path).is_some_and(|root| unsafe { GetDriveTypeW(&root) == FIXED })
     }
 
-    /// Asks the volume, since Drive for desktop's settings don't always name
-    /// its drive letter.
+    /// Asks the volume: Drive for desktop's settings name its drive letter
+    /// only inside an undocumented binary value.
     pub fn is_streamed(path: &Path) -> bool {
         let Some(root) = root(path) else {
             return false;

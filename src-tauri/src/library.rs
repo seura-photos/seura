@@ -1078,7 +1078,13 @@ impl Library {
             index
                 .photo_ids()
                 .filter_map(|id| index.thumbnail_job(id))
-                .map(|job| job.key)
+                .flat_map(|job| {
+                    // The cloud service's image, while it may be shown.
+                    let system = job
+                        .placeholder
+                        .then(|| ThumbnailCache::system_key(&job.key));
+                    [Some(job.key), system].into_iter().flatten()
+                })
                 .collect()
         };
         let thumbnails = self.store.read().expect("store lock").thumbnails.clone();
@@ -1091,9 +1097,13 @@ impl Library {
         roots.iter().map(|root| root.is_dir()).collect()
     }
 
-    /// Where a thumbnail is, or would be.
+    /// Where the thumbnail to show is, or would be.
     pub fn thumbnail_path(&self, key: &str) -> PathBuf {
-        self.store.read().expect("store lock").thumbnails.path(key)
+        self.store
+            .read()
+            .expect("store lock")
+            .thumbnails
+            .shown_path(key)
     }
 
     /// Waits for additions to stop, then offers them (REV-1).

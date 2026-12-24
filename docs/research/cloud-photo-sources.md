@@ -72,6 +72,7 @@ These aren't about downloading; they're about where the photos are at all.
 ## Still to verify
 
 - iCloud for Windows: that iCloud Photos files carry the Cloud Files attribute (needs a PC with iCloud for Windows signed in).
-- Dropbox on Windows: the same.
-- Google Drive on Windows: reading the mount point from the registry, and whether the system thumbnail works there without downloading.
+- ~~Dropbox on Windows: the same~~: checked (2026-12-24, #162). It sets the attribute, and scanning and thumbnails download nothing.
+- ~~Google Drive on Windows~~: checked (2026-12-24, #162). The registry has the drive letter only inside an undocumented binary value (`SyncTargets`), so Seura recognizes the volume instead. Asking the shell for a thumbnail downloads the whole photo, unless Windows already keeps one and is asked only for that.
+- ~~Google Drive and Dropbox on the Mac~~: checked (2026-12-24, #162). Both set `SF_DATALESS`, and scanning and Quick Look thumbnails download nothing. Reading 12 bytes downloads the whole file. Google Drive's thumbnail is a 128-pixel square, cropped from the middle; Dropbox's is 384 pixels wide and whole.
 - ~~System thumbnails for cloud-only files~~: checked. The Windows shell on Nevada's OneDrive camera roll (M1 slice 4), and macOS Quick Look on four of the 5,997 cloud-only photos in his OneDrive Pictures folder (M2 slice 6b, 2026-10-22): all got thumbnails and stayed cloud-only.

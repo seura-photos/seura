@@ -90,7 +90,7 @@ impl Index {
             .iter()
             .flat_map(|(id, _)| self.query(crate::Scope::Folder(*id), &crate::Filter::default()))
             .filter_map(|photo| self.thumbnail_job(photo))
-            .map(|job| job.key)
+            .flat_map(|job| [crate::ThumbnailCache::system_key(&job.key), job.key])
             .collect();
         // Deepest first, as when a scan prunes folders.
         folders.sort_by_key(|(_, path)| std::cmp::Reverse(path.components().count()));
@@ -187,7 +187,8 @@ mod tests {
 
         let keys = index.remove_root(&root);
 
-        assert_eq!(keys.len(), 2);
+        // Its own thumbnail and the cloud service's, for each photo.
+        assert_eq!(keys.len(), 4);
         assert!(index.roots().is_empty());
         assert!(index.folder_tree().is_empty());
         assert!(index.is_empty());

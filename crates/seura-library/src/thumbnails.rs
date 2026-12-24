@@ -113,12 +113,7 @@ impl ThumbnailCache {
             hasher.update(modified.secs.to_le_bytes());
             hasher.update(modified.nanos.to_le_bytes());
         }
-        // Into one string: a search can make 50,000 keys (M3 slice 11).
-        let mut key = String::with_capacity(32);
-        for byte in &hasher.finalize()[..16] {
-            write!(key, "{byte:02x}").expect("writing to a String can't fail");
-        }
-        key
+        hex_key(hasher)
     }
 
     /// Where the thumbnail for `key` is, or would be.
@@ -158,11 +153,33 @@ impl ThumbnailCache {
         }
     }
 
+    /// The key for the system's image of a photo in the cloud, kept apart
+    /// from Seura's own thumbnail: a service's can be small or cropped
+    /// (Google Drive's on the Mac is a 128-pixel square, #162), so once the
+    /// photo is downloaded, Seura's own takes its place.
+    pub fn system_key(key: &str) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(b"system");
+        hasher.update(key.as_bytes());
+        hex_key(hasher)
+    }
+
+    /// The thumbnail to show for a key: Seura's own or, until there is one,
+    /// the system's.
+    pub fn shown_path(&self, key: &str) -> PathBuf {
+        let own = self.path(key);
+        if own.is_file() {
+            own
+        } else {
+            self.path(&Self::system_key(key))
+        }
+    }
+
     /// Stores the system's image of a cloud-only photo as its thumbnail, with
     /// its edits: they're in the edit file, so the photo still isn't read.
     fn store_from_system(&self, job: &Job, image: Rgba8) -> Outcome {
         let image = self.with_photo_edits(&job.path, image, job.edited);
-        match self.store(&job.key, &seura_image::thumbnail(&image)) {
+        match self.store(&Self::system_key(&job.key), &seura_image::thumbnail(&image)) {
             Ok(()) => Outcome::Ready(None),
             Err(error) => Outcome::Failed(error.to_string()),
         }
@@ -226,6 +243,16 @@ fn subfolders(folder: &Path) -> Vec<PathBuf> {
                 .collect()
         })
         .unwrap_or_default()
+}
+
+/// The start of a hash, as a thumbnail's key.
+fn hex_key(hasher: Sha256) -> String {
+    // Into one string: a search can make 50,000 keys (M3 slice 11).
+    let mut key = String::with_capacity(32);
+    for byte in &hasher.finalize()[..16] {
+        write!(key, "{byte:02x}").expect("writing to a String can't fail");
+    }
+    key
 }
 
 /// `…/ab/cd/abcd….webp` → `abcd…`, for files named as thumbnails are.
@@ -398,14 +425,20 @@ fn work(shared: &(Mutex<Queue>, Condvar), cache: &ThumbnailCache, done: &dyn Fn(
                 queue = wake.wait(queue).expect("the queue lock isn't poisoned");
             }
         };
-        let outcome = if cache.path(&job.key).is_file() {
-            Outcome::Ready(None)
-        } else if job.placeholder {
-            from_system(cache, &job)
-        } else {
-            cache.make(&job.path, &job.key, job.edited)
-        };
-        done(job.id, outcome);
+        done(job.id, run(cache, &job));
+    }
+}
+
+/// Finds or makes one photo's thumbnail. A photo in the cloud can do with
+/// the system's; one on the computer gets Seura's own, which also learns its
+/// date taken.
+fn run(cache: &ThumbnailCache, job: &Job) -> Outcome {
+    if cache.path(&job.key).is_file() || (job.placeholder && cache.shown_path(&job.key).is_file()) {
+        Outcome::Ready(None)
+    } else if job.placeholder {
+        from_system(cache, job)
+    } else {
+        cache.make(&job.path, &job.key, job.edited)
     }
 }
 
@@ -502,7 +535,7 @@ mod tests {
         let outcome = cache.store_from_system(&job, Rgba8::new(40, 20, vec![90; 3200]));
 
         assert_eq!(outcome, Outcome::Ready(None));
-        let stored = fs::read(cache.path(&job.key)).unwrap();
+        let stored = fs::read(cache.shown_path(&job.key)).unwrap();
         let expected = seura_image::thumbnail(&Rgba8::new(20, 40, vec![90; 3200]));
         assert_eq!(stored, expected);
     }
@@ -518,9 +551,46 @@ mod tests {
 
         cache.store_from_system(&job, Rgba8::new(40, 20, vec![90; 3200]));
 
-        let stored = fs::read(cache.path(&job.key)).unwrap();
+        let stored = fs::read(cache.shown_path(&job.key)).unwrap();
         let expected = seura_image::thumbnail(&Rgba8::new(40, 20, vec![90; 3200]));
         assert_eq!(stored, expected);
+    }
+
+    /// The service's image can be small or cropped (#162), and says nothing
+    /// of the date taken.
+    #[test]
+    fn a_downloaded_photo_gets_a_thumbnail_of_its_own_lib_9() {
+        let folder = tempfile::tempdir().unwrap();
+        let cache = ThumbnailCache::new(folder.path());
+        let photo = folder.path().join("1.jpg");
+        let mut bytes = Vec::new();
+        jpeg_encoder::Encoder::new(&mut bytes, 90)
+            .encode(&[90; 60 * 40 * 3], 60, 40, jpeg_encoder::ColorType::Rgb)
+            .unwrap();
+        fs::write(&photo, bytes).unwrap();
+        let in_cloud = Job {
+            placeholder: true,
+            path: photo,
+            ..job(1)
+        };
+        let system = cache.path(&ThumbnailCache::system_key(&in_cloud.key));
+
+        cache.store_from_system(&in_cloud, Rgba8::new(20, 20, vec![90; 1600]));
+        assert_eq!(cache.shown_path(&in_cloud.key), system);
+        assert_eq!(run(&cache, &in_cloud), Outcome::Ready(None));
+
+        let here = Job {
+            placeholder: false,
+            ..in_cloud.clone()
+        };
+        let Outcome::Ready(Some(made)) = run(&cache, &here) else {
+            panic!("the photo's own thumbnail is made");
+        };
+        assert_eq!((made.width, made.height), (60, 40));
+        assert_eq!(cache.shown_path(&here.key), cache.path(&here.key));
+        // Back in the cloud, it keeps its own.
+        assert_eq!(run(&cache, &in_cloud), Outcome::Ready(None));
+        assert_eq!(cache.shown_path(&here.key), cache.path(&here.key));
     }
 
     #[test]
