@@ -47,6 +47,7 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
   const say = useStore((state) => state.say);
   const askExport = useStore((state) => state.askExport);
   const cancel = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDivElement>(null);
 
   const [scope, setScope] = useState<Scope>(fromFolder ? "folder" : "library");
   const [subfolders, setSubfolders] = useState(false);
@@ -74,14 +75,21 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
       : { kind: scope };
   }
 
-  // The focus starts on Cancel, and goes back where it was.
+  // The focus goes back where it was.
   useEffect(() => {
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    cancel.current?.focus();
     return () => {
       if (before?.isConnected) before.focus();
     };
   }, []);
+
+  // It starts on Cancel, also on coming back from a reset's question. While
+  // it works no button can have it, so the dialog does: without the focus
+  // here, keys would reach the Library behind.
+  useEffect(() => {
+    if (stage === "choosing") cancel.current?.focus();
+    else if (stage === "working") dialog.current?.focus();
+  }, [stage]);
 
   useEffect(() => {
     void commands.cacheSize().then((result) => {
@@ -180,6 +188,8 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
   return (
     <div className="dialog-backdrop">
       <div
+        ref={dialog}
+        tabIndex={-1}
         className="dialog cleanup-dialog"
         role="dialog"
         aria-modal="true"

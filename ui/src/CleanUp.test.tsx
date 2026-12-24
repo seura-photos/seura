@@ -239,6 +239,8 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     // Cancel goes back to the choices, as they were.
     fireEvent.click(button("Cancel"));
     expect(box(/^Reset Seura/).checked).toBe(true);
+    // With the focus, so its keys still work and reach nothing behind it.
+    expect(document.activeElement).toBe(button("Cancel"));
     fireEvent.click(button("Reset Seura…"));
     fireEvent.click(button("Reset"));
     await waitFor(() => expect(reload).toHaveBeenCalled());
@@ -264,6 +266,15 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(button("OK"));
     expect(reload).toHaveBeenCalled();
+  });
+
+  it("keeps the focus while it works, so no key reaches the Library behind", async () => {
+    mocks.cleanUp.mockImplementation(() => new Promise(() => {}));
+    await open();
+    fireEvent.click(box(/^The cache/));
+    fireEvent.click(button("Clear the cache"));
+    await screen.findByText("Cleaning up…");
+    expect(document.activeElement).toBe(screen.getByRole("dialog"));
   });
 
   it("stays in the Library when the reset couldn't be done", async () => {
