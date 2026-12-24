@@ -13,6 +13,16 @@ import { system, useStore } from "./store";
 
 type Scope = CleanupWhere["kind"];
 
+/** What the preview keeps room for before anything is counted. */
+const USUAL: CleanupSummary = {
+  editFiles: 2,
+  orphans: 0,
+  notConnected: 0,
+  size: 1023,
+  photosLosing: 2,
+  edited: [],
+};
+
 /** What Clean up left alone, and why: each reason a sentence. */
 function leftParts(done: CleanupDone): string[] {
   return [
@@ -61,6 +71,10 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
     summary: CleanupSummary | null;
     problem: string | null;
   } | null>(null);
+  // The most any scope has counted so far. The preview keeps room for what it
+  // could say of that with everything ticked, so ticking a box moves nothing
+  // (Nevada, 2026-12-23).
+  const [room, setRoom] = useState(USUAL);
   const [cacheSize, setCacheSize] = useState<number | null>(null);
   const [stage, setStage] = useState<"choosing" | "confirming" | "working">("choosing");
   // What a reset left alone, said before the Welcome screen replaces this.
@@ -107,6 +121,14 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
       )
       .then((result) => {
         if (!current) return;
+        if (result.status === "ok") {
+          const { data } = result;
+          setRoom((before) => ({
+            ...before,
+            orphans: Math.max(before.orphans, data.orphans),
+            notConnected: Math.max(before.notConnected, data.notConnected),
+          }));
+        }
         setCounted({
           scope: scopeKey,
           summary: result.status === "ok" ? result.data : null,
@@ -137,12 +159,20 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
   const ready =
     stage === "choosing" && ((editFiles && count > 0) || clearsCache) && (!editFiles || !!summary);
   const edited = summary?.edited ?? [];
-  const confirm = everything
-    ? t("cleanup-confirm-everything")
+  const labels = {
+    editFiles: t("delete-confirm", { system }),
+    // The cache is deleted, not moved (decision 0018).
+    cache: t("cleanup-confirm-cache"),
+    both: t("cleanup-confirm-both"),
+    everything: t("cleanup-confirm-everything"),
+  };
+  const does = everything
+    ? "everything"
     : !clearsCache
-      ? t("delete-confirm", { system })
-      : // The cache is deleted, not moved (decision 0018).
-        t(editFiles ? "cleanup-confirm-both" : "cleanup-confirm-cache");
+      ? "editFiles"
+      : editFiles
+        ? "both"
+        : "cache";
 
   async function run() {
     setStage("working");
@@ -279,58 +309,33 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
           </label>
         </fieldset>
 
-        <div className="cleanup-preview" role="status">
-          {working ? (
-            <p>{t("cleanup-working")}</p>
-          ) : problem !== null ? (
-            <p>{problem}</p>
-          ) : !editFiles && !clearsCache ? (
-            <p>{t("cleanup-nothing-chosen")}</p>
-          ) : (
-            <>
-              {editFiles && summary === null && <p>{t("cleanup-counting")}</p>}
-              {editFiles && summary !== null && (
-                <>
-                  {summary.photosLosing > 0 && (
-                    <p>
-                      <strong>{t("cleanup-photos-losing", { count: summary.photosLosing })}</strong>
-                    </p>
-                  )}
-                  {count > 0 && (
-                    <p>
-                      {t("cleanup-edit-files-go", {
-                        count,
-                        size: formatBytes(summary.size ?? 0),
-                        system,
-                      })}
-                    </p>
-                  )}
-                  {summary.orphans > 0 && (
-                    <p>
-                      {t(scope === "orphans" ? "cleanup-only-orphans-go" : "cleanup-orphans-go", {
-                        count: summary.orphans,
-                      })}
-                    </p>
-                  )}
-                  {summary.notConnected > 0 && (
-                    <p>{t("cleanup-not-connected-stay", { count: summary.notConnected })}</p>
-                  )}
-                  {count === 0 && summary.notConnected === 0 && <p>{t("cleanup-no-edit-files")}</p>}
-                </>
-              )}
-              {everything && <p>{t("cleanup-everything-goes", { system })}</p>}
-              {clearsCache && (
-                <p>
-                  {cacheSize === null
-                    ? t("settings-cache-measuring")
-                    : t("cleanup-cache-goes", {
-                        size: formatBytes(cacheSize),
-                        rebuilt: everything ? "no" : "yes",
-                      })}
-                </p>
-              )}
-            </>
-          )}
+        <div className="cleanup-preview">
+          <div role="status">
+            {working ? (
+              <p>{t("cleanup-working")}</p>
+            ) : problem !== null ? (
+              <p>{problem}</p>
+            ) : !editFiles && !clearsCache ? (
+              <p>{t("cleanup-nothing-chosen")}</p>
+            ) : (
+              <Preview
+                scope={scope}
+                summary={summary}
+                cacheSize={cacheSize}
+                {...{ editFiles, clearsCache, everything }}
+              />
+            )}
+          </div>
+          <div className="unseen" aria-hidden="true">
+            <Preview
+              scope="library"
+              summary={room}
+              cacheSize={cacheSize}
+              editFiles
+              clearsCache
+              everything
+            />
+          </div>
         </div>
 
         <div className="dialog-actions cleanup-actions">
@@ -356,15 +361,85 @@ function CleanUpDialog({ folder, fromFolder }: { folder: FolderInfo | null; from
           </button>
           <button
             type="button"
-            className="button danger"
+            className="button danger cleanup-confirm"
             disabled={!ready}
             onClick={() => (everything ? setStage("confirming") : void run())}
           >
-            {confirm}
+            {/* As wide as the longest, so Cancel stays where it is. */}
+            {Object.entries(labels).map(([key, label]) => (
+              <span
+                key={key}
+                className={key === does ? undefined : "unseen"}
+                aria-hidden={key !== does}
+              >
+                {label}
+              </span>
+            ))}
           </button>
         </div>
       </div>
     </div>
+  );
+}
+
+/** What would go, and what would stay, for the choices made (CLN-3). */
+function Preview({
+  scope,
+  summary,
+  cacheSize,
+  editFiles,
+  clearsCache,
+  everything,
+}: {
+  scope: Scope;
+  /** Null while it's being counted. */
+  summary: CleanupSummary | null;
+  cacheSize: number | null;
+  editFiles: boolean;
+  clearsCache: boolean;
+  everything: boolean;
+}) {
+  const count = summary?.editFiles ?? 0;
+  return (
+    <>
+      {editFiles && summary === null && <p>{t("cleanup-counting")}</p>}
+      {editFiles && summary !== null && (
+        <>
+          {summary.photosLosing > 0 && (
+            <p>
+              <strong>{t("cleanup-photos-losing", { count: summary.photosLosing })}</strong>
+            </p>
+          )}
+          {count > 0 && (
+            <p>
+              {t("cleanup-edit-files-go", { count, size: formatBytes(summary.size ?? 0), system })}
+            </p>
+          )}
+          {summary.orphans > 0 && (
+            <p>
+              {t(scope === "orphans" ? "cleanup-only-orphans-go" : "cleanup-orphans-go", {
+                count: summary.orphans,
+              })}
+            </p>
+          )}
+          {summary.notConnected > 0 && (
+            <p>{t("cleanup-not-connected-stay", { count: summary.notConnected })}</p>
+          )}
+          {count === 0 && summary.notConnected === 0 && <p>{t("cleanup-no-edit-files")}</p>}
+        </>
+      )}
+      {everything && <p>{t("cleanup-everything-goes", { system })}</p>}
+      {clearsCache && (
+        <p>
+          {cacheSize === null
+            ? t("settings-cache-measuring")
+            : t("cleanup-cache-goes", {
+                size: formatBytes(cacheSize),
+                rebuilt: everything ? "no" : "yes",
+              })}
+        </p>
+      )}
+    </>
   );
 }
 

@@ -833,8 +833,24 @@ button {
 }
 
 /* Its height holds two lines, so choosing doesn't move the buttons much. */
+/* The preview and the main button keep room for the most they could say, in
+   the same place but not seen, so nothing moves as boxes are ticked. */
+.cleanup-preview,
+.cleanup-confirm {
+  display: grid;
+}
+
+.cleanup-preview > *,
+.cleanup-confirm > * {
+  grid-area: 1 / 1;
+}
+
+.cleanup-preview > .unseen,
+.cleanup-confirm > .unseen {
+  visibility: hidden;
+}
+
 .cleanup-preview {
-  min-height: 4.5rem;
   margin-top: 1rem;
   padding-top: 1rem;
   border-top: 1px solid var(--color-border);

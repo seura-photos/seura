@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CleanupDone, CleanupSummary, FolderInfo } from "./bindings";
 import { CleanUp } from "./CleanUp";
@@ -196,7 +196,7 @@ describe("Clean up (CLN-1 to CLN-4)", () => {
     );
     await open();
     fireEvent.click(box(/^Edit files/));
-    await screen.findByText(
+    await within(screen.getByRole("status")).findByText(
       "1 edit file is on a drive that isn't connected, so it'll be left as it is.",
     );
     expect(screen.queryByText(/no edit files here/)).toBeNull();
