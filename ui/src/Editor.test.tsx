@@ -814,6 +814,21 @@ describe("Editor", () => {
     expect(screen.queryByText("Crop and straighten", { selector: ".editor-name" })).toBeNull();
   });
 
+  it("takes the focus and says which view it is, as crop and red-eye open and close (ACC-2)", async () => {
+    const focused = () => {
+      const view = document.activeElement;
+      return [view?.getAttribute("role"), view?.getAttribute("aria-label")];
+    };
+    await crop();
+    expect(focused()).toEqual(["region", "Crop and straighten, IMG_7.jpg"]);
+    // A control in it has the focus as it closes.
+    screen.getByRole("button", { name: "1:1" }).focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(focused()).toEqual(["region", "Editor, IMG_7.jpg"]));
+    fireEvent.keyDown(window, { key: "r" });
+    await waitFor(() => expect(focused()).toEqual(["region", "Fix red-eye, IMG_7.jpg"]));
+  });
+
   it("undoes within crop mode, and Esc discards it all (EDT-2)", async () => {
     await crop();
     fireEvent.click(screen.getByRole("button", { name: "1:1" }));

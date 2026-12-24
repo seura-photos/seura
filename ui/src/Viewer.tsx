@@ -179,7 +179,7 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
       className="viewer"
       role="dialog"
       aria-modal="true"
-      aria-label={photo.name}
+      aria-label={t("viewer-view", { name: photo.name })}
       tabIndex={-1}
     >
       <header className="viewer-bar">
