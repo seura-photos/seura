@@ -29,3 +29,46 @@ export function dialogKeys(event: KeyboardEvent<HTMLElement>, close: () => void)
     all[next]?.focus();
   }
 }
+
+/** What a click gives the focus to; anything else would take it away. */
+const TAKES_FOCUS = "button, input, select, textarea, label, a, [tabindex]";
+
+/** The dialog in front, if one is open: the last one, as one can open another. */
+function openDialog(page: Document) {
+  return [...page.querySelectorAll<HTMLElement>(".dialog-backdrop > *")].at(-1);
+}
+
+/**
+ * Keeps an open dialog's keys when the focus leaves it. A click beside the
+ * dialog, or on its blank parts, took the focus away, and the next key then
+ * reached the views behind: a number rated the selected photos. So such a
+ * click leaves the focus where it is, as in the system's own dialogs, and a
+ * key pressed while nothing in it has the focus goes to the dialog.
+ */
+export function keepDialogKeys(page: Document = document) {
+  page.addEventListener("mousedown", (event) => {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const backdrop = target.closest(".dialog-backdrop");
+    if (!backdrop) return;
+    // Not the Editor around a dialog of its own, which would take it too.
+    const takes = target.closest(TAKES_FOCUS);
+    if (takes && backdrop.contains(takes)) return;
+    // Text worth copying can still be selected.
+    if (getComputedStyle(target).userSelect === "text") return;
+    event.preventDefault();
+  });
+  page.addEventListener(
+    "keydown",
+    (event) => {
+      const dialog = openDialog(page);
+      // On the page itself, or a view the dialog is in.
+      if (!dialog || event.target === dialog) return;
+      if (!(event.target instanceof Node && event.target.contains(dialog))) return;
+      event.stopImmediatePropagation();
+      // What the dialog doesn't use stays the web view's, like copying text.
+      if (!dialog.dispatchEvent(new KeyboardEvent("keydown", event))) event.preventDefault();
+    },
+    true,
+  );
+}

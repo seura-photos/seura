@@ -11,6 +11,7 @@ import "./styles/tokens.css";
 import "./index.css";
 import { followTextScale } from "./textScale";
 import { suppressWebViewMenu } from "./webViewMenu";
+import { keepDialogKeys } from "./dialogKeys";
 
 const root = document.getElementById("root");
 if (root === null) {
@@ -20,6 +21,7 @@ if (root === null) {
 followTextScale();
 
 suppressWebViewMenu();
+keepDialogKeys();
 
 showFocus(system);
 
