@@ -271,6 +271,11 @@ describe("Viewer (BRW-5)", () => {
     ).toBeTruthy();
   });
 
+  it("takes the focus and says which view it is as it opens (ACC-2)", () => {
+    show(2);
+    expect(document.activeElement).toBe(screen.getByRole("dialog", { name: /^Viewer, IMG_2\./ }));
+  });
+
   it("shows problems with the photo's files in the notice bar, above the photo (INT-6)", async () => {
     mocks.photoNotices.mockImplementation((id: number) =>
       Promise.resolve({ status: "ok", data: { notShown: 0, originalChanged: id === 2 } }),

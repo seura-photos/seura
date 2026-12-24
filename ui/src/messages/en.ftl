@@ -699,6 +699,8 @@ zoom-full = { $percent }
 ## Viewer (BRW-5)
 
 viewer-back = Back to { $folder }
+# What a screen reader says as the Viewer opens.
+viewer-view = Viewer, { $name }
 viewer-position = { $position } of { $total }
 viewer-previous = Previous photo
 viewer-next = Next photo
