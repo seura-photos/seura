@@ -340,6 +340,173 @@ fn a_change_this_version_does_not_understand_fails_the_check() {
 }
 
 #[test]
+fn a_known_change_with_an_unknown_field_fails_the_check() {
+    let mut document = parse(json!({
+        "format": "seura-edit", "formatVersion": "1.1",
+        "photo": { "file": "a.jpg", "size": 1 },
+        "operations": [{ "id": "seura.contrast", "version": 1, "params": { "amount": 30 } }],
+        "history": [{
+            "at": "2026-12-24T00:00:00Z", "label": "Contrast",
+            "changes": [{
+                "op": "seura.contrast", "from": { "amount": 20 }, "to": { "amount": 30 },
+                "somethingNew": true
+            }]
+        }]
+    }));
+    assert_eq!(document.undo().unwrap(), Step::Discarded);
+    assert_eq!(
+        document.json()["operations"][0]["params"],
+        json!({ "amount": 30 })
+    );
+    assert_eq!(document.history_len(), 0);
+}
+
+/// A file with contrast at 30, switched off by another app.
+fn switched_off() -> EditDocument {
+    parse(json!({
+        "format": "seura-edit", "formatVersion": "1.0",
+        "photo": { "file": "a.jpg", "size": 1 },
+        "operations": [{
+            "id": "seura.contrast", "version": 1, "enabled": false, "params": { "amount": 30 }
+        }]
+    }))
+}
+
+fn contrast(amount: f64) -> Edit {
+    Edit::Set(CoreOperation::Contrast(Amount { amount }))
+}
+
+#[test]
+fn changing_a_switched_off_operation_switches_it_on() {
+    // At the same setting too: it had no effect until now.
+    for amount in [30.0, 50.0] {
+        let mut document = switched_off();
+        assert_eq!(document.core(CoreOpId::Contrast), None);
+        let action = act("Contrast", vec![contrast(amount)]);
+        assert!(document.apply(&action, now()).unwrap());
+        let on = json!([{ "id": "seura.contrast", "version": 1, "params": { "amount": amount as i64 } }]);
+        assert_eq!(document.json()["operations"], on);
+        let change = &document.json()["history"][0]["changes"][0];
+        assert_eq!(change["from"], Value::Null);
+
+        // Undo brings back how the photo looked: without it.
+        assert_eq!(document.undo().unwrap(), Step::Done("Contrast".into()));
+        assert_eq!(document.core(CoreOpId::Contrast), None);
+        assert_eq!(document.redo().unwrap(), Step::Done("Contrast".into()));
+        assert_eq!(document.json()["operations"], on);
+    }
+}
+
+#[test]
+fn removing_a_switched_off_operation_changes_nothing() {
+    for edit in [Edit::Remove(CoreOpId::Contrast), contrast(0.0)] {
+        let mut document = switched_off();
+        assert!(!document.apply(&act("Reset", vec![edit]), now()).unwrap());
+        assert_eq!(document.json(), switched_off().json());
+    }
+}
+
+#[test]
+fn undo_treats_a_switched_off_operation_as_absent() {
+    // Another app switched contrast off and recorded it.
+    let mut document = switched_off();
+    let mut root = Value::Object(document.json().clone());
+    root["history"] = json!([{
+        "at": "2026-12-24T00:00:00Z", "label": "Contrast off",
+        "changes": [{ "op": "seura.contrast", "from": { "amount": 35 }, "to": null }]
+    }]);
+    document = parse(root.clone());
+    assert_eq!(document.undo().unwrap(), Step::Done("Contrast off".into()));
+    assert_eq!(
+        document.core(CoreOpId::Contrast),
+        Some(CoreOperation::Contrast(Amount { amount: 35.0 }))
+    );
+
+    // Params match only an operation that's on.
+    root["history"][0]["changes"][0] =
+        json!({ "op": "seura.contrast", "from": null, "to": { "amount": 30 } });
+    assert_eq!(parse(root).undo().unwrap(), Step::Discarded);
+}
+
+#[test]
+fn undo_refuses_changes_to_operations_history_cant_describe() {
+    let grain = json!({
+        "id": "com.example.grain", "version": 1, "group": "effects", "params": { "amount": 30 }
+    });
+    let newer = json!({ "id": "seura.contrast", "version": 2, "params": { "amount": 30 } });
+    let newer_off = json!({
+        "id": "seura.contrast", "version": 2, "enabled": false, "params": { "amount": 30 }
+    });
+    for (entry, from, to) in [
+        (&grain, json!({ "amount": 20 }), json!({ "amount": 30 })),
+        (&newer, json!({ "amount": 20 }), json!({ "amount": 30 })),
+        (&newer_off, json!({ "amount": 20 }), Value::Null),
+    ] {
+        let mut document = parse(json!({
+            "format": "seura-edit", "formatVersion": "1.0",
+            "photo": { "file": "a.jpg", "size": 1 },
+            "operations": [entry],
+            "history": [{
+                "at": "2026-12-24T00:00:00Z", "label": "x",
+                "changes": [{ "op": entry["id"], "from": from, "to": to }]
+            }]
+        }));
+        assert_eq!(document.undo().unwrap(), Step::Discarded, "{entry}");
+        assert_eq!(document.json()["operations"], json!([entry]));
+    }
+}
+
+#[test]
+fn a_repeated_name_makes_the_file_unreadable() {
+    let text = br#"{"format":"seura-edit","formatVersion":"1.0","photo":{"file":"a.jpg","size":1},"rating":3,"rating":4}"#;
+    let error = EditDocument::parse(text).unwrap_err().to_string();
+    assert!(error.contains("rating"), "{error}");
+}
+
+#[test]
+fn crop_fractions_keep_six_decimals() {
+    let crop = Edit::Set(CoreOperation::Crop(seura_edit::Crop {
+        x: 1.0 / 3.0,
+        y: 0.0,
+        width: 2.0 / 3.0,
+        height: 1.0,
+        aspect: None,
+    }));
+    let mut document = EditDocument::new_for_photo(&photo());
+    document.apply(&act("Crop", vec![crop]), now()).unwrap();
+    assert_eq!(
+        document.json()["operations"][0]["params"],
+        json!({ "x": 0.333333, "y": 0, "width": 0.666667, "height": 1, "aspect": null })
+    );
+}
+
+#[test]
+fn whole_numbers_written_with_a_decimal_point_are_read() {
+    let mut document = parse(json!({
+        "format": "seura-edit", "formatVersion": "1.0",
+        "photo": { "file": "a.jpg", "size": 1234.0, "width": 4032.0, "height": 3024.0 },
+        "operations": [{
+            "id": "seura.orient", "version": 1.0,
+            "params": { "rotate": 90.0, "flipH": false, "flipV": false }
+        }],
+        "rating": 3.0
+    }));
+    let photo = document.photo().unwrap();
+    assert_eq!(
+        (photo.size, photo.width, photo.height),
+        (1234, Some(4032), Some(3024))
+    );
+    assert!(document.core(CoreOpId::Orient).is_some());
+    assert_eq!(document.rating(), 3);
+
+    let clear = act("Rating", vec![Edit::Rating(0)]);
+    assert!(document.apply(&clear, now()).unwrap());
+    assert!(!document.json().contains_key("rating"));
+    assert_eq!(document.undo().unwrap(), Step::Done("Rating".into()));
+    assert_eq!(document.rating(), 3);
+}
+
+#[test]
 fn malformed_versions_are_rejected() {
     for version in ["1.01", "01.0", "1", "1.0.0", "one"] {
         let bytes = serde_json::to_vec(&json!({
@@ -434,11 +601,11 @@ fn unknown_content_is_kept_in_place_when_editing() {
 
     let json = document.json();
     let operations = json["operations"].as_array().unwrap();
-    // Exposure changed in place and stays disabled; contrast went before the
+    // Exposure changed in place, which switches it on; contrast went before the
     // plugin in the same stage; the plugins are untouched.
     assert_eq!(
         operations[0],
-        json!({ "id": "seura.exposure", "version": 1, "enabled": false, "params": { "ev": 0.75 } })
+        json!({ "id": "seura.exposure", "version": 1, "params": { "ev": 0.75 } })
     );
     assert_eq!(operations[1]["id"], "seura.contrast");
     assert_eq!(

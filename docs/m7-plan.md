@@ -17,13 +17,12 @@ The working plan for milestone M7 from the [milestone plan](milestone-plan.md): 
 **Also carried in:**
 - Node 26 (#156), allowed since 2026-11-11.
 - Google Drive and Dropbox on both platforms (#162).
-- Decoding colors in full, the rest of #188.
 - Next-photo speed on Windows (#190), for the performance audit.
 - Deleting OneDrive photos on the Mac, retested with Developer ID signing (#112).
 - Finder's Put Back for edit files (#254).
 - The Windows install location (#70, a design question), which the signed installer needs settled.
 
-**Not in M7:** HDR display (#60); AI assistance and spot removal, which come after 1.0; the website's full site, which the design sessions build during M7 (Claude Code supplies screenshots on request).
+**Not in M7:** HDR display (#60); decoding colors in full (#188), moved after 1.0 on 2026-12-24 with Nevada's agreement; AI assistance and spot removal, which come after 1.0; the website's full site, which the design sessions build during M7 (Claude Code supplies screenshots on request).
 
 ## How to work
 
@@ -114,14 +113,14 @@ The order puts what depends on Nevada's purchases and on design answers early, s
 - **#254, Finder's Put Back:** a known issue for 1.0. The user guide explains how to put back an edit file with its photo (question 11).
 - **Done when:** each service on each platform has a recorded result in #162, and the behaviour the user guide will describe matches the app.
 
-### 8. Fixes before the beta (#217, #188, #255, #258, #264)
+### 8. Fixes before the beta (#217, #255, #258, #264)
 
 Lettered pull requests, one per issue:
 - **8a. #217:** on the Mac, quitting from the Dock or by logging out waits for a waiting save (EDT-11).
 - **8b. #264:** an edit file without width and height gets them once Seura knows them, even if it has a checksum. Recording the size the Viewer and Review learn when they decode a photo too.
 - **8c. #255:** a library folder saved through a symbolic link sees live changes, by watching the resolved path.
 - **8d. #258:** if it shows up again in the performance audit, find why the Viewer once never drew a photo. If not, close it as not reproduced.
-- **8e. #188:** decoding colors in full, as edit-format #16 recommends: unclipped wide-gamut colors and fuller PNG color descriptions. It's a SHOULD, so it can move after 1.0 if the audits take longer, but only with Nevada's agreement (question 12).
+- **8e. #188:** decoding colors in full, as edit-format #16 recommends: unclipped wide-gamut colors and fuller PNG color descriptions. **Moved after 1.0** (Nevada, 2026-12-24): it's a SHOULD, and nothing else in M7 depends on it.
 - **Done when:** each fix has its test, and Nevada has checked the ones with a hands-on part on the machine it's about.
 
 ### 9. Audits: accessibility, interaction and display (ACC, INT, DSP, #278)
@@ -150,7 +149,8 @@ Lettered pull requests, one per issue:
 - **Released:** the spec's status from draft to released, a changelog, and the tag `v1.0.0` in `seura-photos/edit-format`. From then on, changes follow its versioning rules.
 - **The schemas frozen:** `1.0.json` and `1.x-reader.json` on the website match the release, and never change again (website CLAUDE.md, "Site rules").
 - **Seura's submodule** points at the tag.
-- **Done when:** the tag is published with Nevada's go-ahead, and `check.py` from the tag passes every edit file in Nevada's library, read only.
+- **When:** the tag waits until after the beta, and probably until the official 1.0 release (Nevada, 2026-12-24), so a gap the beta turns up can still be fixed. In M7, the open questions are settled with the design session, Seura and `check.py` are updated to match, and the release is prepared. The status, the tag and Seura's submodule change just before the 1.0 build.
+- **Done when:** in M7, the questions are settled, the design session has reviewed the formulas appendix, and `check.py` passes every edit file in Nevada's library, read only. At the release, the tag is published with Nevada's go-ahead, and `check.py` from the tag passes them again.
 
 ### 12. The user guide (#281)
 
@@ -194,5 +194,6 @@ Questions 1, 2 and 10 were Nevada's, each with Claude Code's suggestion, and are
    - **Nevada's answer (2026-11-24):** agreed. Testers come first from LinkedIn, where Nevada has been posting about Seura, and other channels can follow. Interest is limited so far, and a signed installer should help.
 11. **Finder's Put Back for edit files (#254).** As suggested: a known issue for 1.0, explained in the user guide.
 12. **Decoding colors in full (#188) before or after 1.0.** As suggested: in M7, before the beta. Moving it after 1.0 needs Nevada's agreement.
+   - **Nevada's answer (2026-12-24):** agreed, after 1.0.
 
 **Raised by Claude Code with the answers, for a design session:** rule 5 lists every file Seura may delete directly, and tests enforce that list. Decision 0018 adds the cache to it, but the update installer isn't on it: deleting it after installing, and deleting one left over at the next launch, are both direct deletions. Rule 5 also says leftovers from an earlier operation go to the Trash. The installer is Seura's own download and nothing in it can be lost, so it seems to fit decision 0017's test, but it needs adding to the list (and to the tests' allowance) before slice 2 deletes it. Until then, slice 2 sends a leftover installer to the Trash.

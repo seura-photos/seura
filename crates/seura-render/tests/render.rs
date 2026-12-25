@@ -327,10 +327,14 @@ fn placed(settings: &Settings, width: usize, height: usize) -> (usize, usize, Ve
     } else {
         (width as f64, height as f64)
     };
-    let left = round_half_up(settings.crop_x * across);
-    let top = round_half_up(settings.crop_y * down);
-    let result_width = round_half_up(settings.crop_width * across).max(1.0) as usize;
-    let result_height = round_half_up(settings.crop_height * down).max(1.0) as usize;
+    let left = round_half_up(settings.crop_x * across).min(across - 1.0);
+    let top = round_half_up(settings.crop_y * down).min(down - 1.0);
+    let result_width = round_half_up(settings.crop_width * across)
+        .max(1.0)
+        .min(across - left) as usize;
+    let result_height = round_half_up(settings.crop_height * down)
+        .max(1.0)
+        .min(down - top) as usize;
     let theta = f64::from(settings.straighten).to_radians();
     let mut positions = Vec::with_capacity(result_width * result_height);
     for j in 0..result_height {

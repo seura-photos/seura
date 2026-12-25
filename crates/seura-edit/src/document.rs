@@ -11,7 +11,9 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use unicode_normalization::UnicodeNormalization;
 
-use crate::operations::{CORE_VERSION, CoreOpId, CoreOperation, order_key};
+use crate::operations::{
+    CORE_VERSION, CoreOpId, CoreOperation, optional_whole_number, order_key, whole, whole_number,
+};
 use crate::validate::{self, is_undone};
 
 /// Seura keeps the last 50 history records (EDT-9).
@@ -79,14 +81,23 @@ pub enum Kind {
 pub struct PhotoIdentity {
     /// The photo's file name, without a path.
     pub file: String,
+    #[serde(deserialize_with = "whole_number")]
     pub size: u64,
     /// SHA-256 of the photo file, lowercase hex.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sha256: Option<String>,
     /// Pixel dimensions after the photo's own orientation metadata; both or neither.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_whole_number"
+    )]
     pub width: Option<u32>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "optional_whole_number"
+    )]
     pub height: Option<u32>,
 }
 
@@ -158,8 +169,7 @@ impl EditDocument {
         // A byte-order mark isn't allowed, but some editors add one; reading
         // past it is harmless, and it's never written back.
         let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
-        let value: Value =
-            serde_json::from_slice(bytes).map_err(|e| ReadError::Syntax(e.to_string()))?;
+        let value = crate::json::parse(bytes).map_err(|e| ReadError::Syntax(e.to_string()))?;
         let Value::Object(root) = value else {
             return Err(ReadError::NotSeuraEdit);
         };
@@ -275,11 +285,12 @@ impl EditDocument {
             .unwrap_or_default()
     }
 
-    /// The core operation `id`, if present and editable.
+    /// The core operation `id` as the photo is drawn with it: `None` if it's
+    /// absent, switched off, or a version this crate can't edit.
     pub fn core(&self, id: CoreOpId) -> Option<CoreOperation> {
         self.operations()
             .into_iter()
-            .find(|op| op.id == id.id())
+            .find(|op| op.id == id.id() && op.enabled)
             .and_then(|op| op.core)
     }
 
@@ -299,7 +310,7 @@ impl EditDocument {
     pub fn rating(&self) -> u8 {
         self.root
             .get("rating")
-            .and_then(Value::as_u64)
+            .and_then(whole)
             .map_or(0, |rating| rating.min(5) as u8)
     }
 
@@ -603,7 +614,7 @@ impl EditDocument {
 
     fn remove_history_if_empty(&mut self) {
         if self.history_len() == 0 {
-            self.root.remove("history");
+            self.root.shift_remove("history");
         }
     }
 
@@ -651,14 +662,18 @@ impl EditDocument {
             .expect("history was just made an array")
     }
 
-    /// The current params of core operation `id`, or `None` if absent. An
-    /// entry this crate can't edit (another version, unknown params) is an error,
-    /// so it's never replaced by a downgrade.
+    /// The current params of core operation `id`, or `None` if it's absent or
+    /// switched off, which the history treats alike (edit format: "What
+    /// history can record"). An entry this crate can't edit (another version,
+    /// unknown params), on or off, is an error, so it's never replaced by a
+    /// downgrade.
     fn editable_params(&self, id: CoreOpId) -> Result<Option<Value>, EditError> {
         let Some(entry) = self.entry(id.id()) else {
             return Ok(None);
         };
-        match read_operation(entry).core {
+        let operation = read_operation(entry);
+        match operation.core {
+            Some(_) if !operation.enabled => Ok(None),
             Some(_) => Ok(entry.get("params").cloned()),
             None => Err(EditError::UnsupportedOperation(id.id().to_string())),
         }
@@ -670,9 +685,9 @@ impl EditDocument {
             .find(|entry| entry.get("id").and_then(Value::as_str) == Some(id))
     }
 
-    /// Sets an operation's params in place, inserts a new core entry at its
-    /// canonical position, or removes the entry (`None`). Other entries and
-    /// the entry's other fields (such as `enabled`) are untouched.
+    /// Sets an operation's params in place and switches it on, inserts a new
+    /// core entry at its canonical position, or removes the entry (`None`).
+    /// Other entries and the entry's other fields are untouched.
     fn set_params(&mut self, id: &str, params: Option<&Value>) {
         if !self.root.get("operations").is_some_and(Value::is_array) {
             self.insert_field("operations", json!([]));
@@ -686,7 +701,14 @@ impl EditDocument {
             .iter()
             .position(|entry| entry.get("id").and_then(Value::as_str) == Some(id));
         match (position, params) {
-            (Some(index), Some(params)) => entries[index]["params"] = params.clone(),
+            (Some(index), Some(params)) => {
+                entries[index]["params"] = params.clone();
+                if let Some(entry) = entries[index].as_object_mut()
+                    && entry.get("enabled") == Some(&Value::Bool(false))
+                {
+                    entry.shift_remove("enabled");
+                }
+            }
             (Some(index), None) => {
                 entries.remove(index);
             }
@@ -702,13 +724,13 @@ impl EditDocument {
             (None, None) => {}
         }
         if entries.is_empty() {
-            self.root.remove("operations");
+            self.root.shift_remove("operations");
         }
     }
 
     fn set_tags(&mut self, tags: &[String]) {
         if tags.is_empty() {
-            self.root.remove("tags");
+            self.root.shift_remove("tags");
         } else {
             self.insert_field("tags", json!(tags));
         }
@@ -717,7 +739,7 @@ impl EditDocument {
     fn set_rating(&mut self, rating: u8) {
         // Zero means unrated, and is omitted.
         if rating == 0 {
-            self.root.remove("rating");
+            self.root.shift_remove("rating");
         } else {
             self.insert_field("rating", json!(rating));
         }
@@ -751,14 +773,20 @@ impl EditDocument {
             return false;
         };
         changes.iter().all(|change| {
+            if !is_understood(change) {
+                return false;
+            }
             let Some(expected) = change.get(side) else {
                 return false;
             };
             if let Some(op) = change.get("op").and_then(Value::as_str) {
-                let current = self.entry(op).and_then(|entry| entry.get("params"));
+                // Only core operations, at the version this crate edits: a
+                // record can't describe others, so undoing one could be wrong.
+                let current = CoreOpId::from_id(op).map(|id| self.editable_params(id));
                 return match current {
-                    Some(current) => same(current, expected),
-                    None => expected.is_null(),
+                    Some(Ok(Some(current))) => same(&current, expected),
+                    Some(Ok(None)) => expected.is_null(),
+                    Some(Err(_)) | None => false,
                 };
             }
             match change.get("field").and_then(Value::as_str) {
@@ -769,9 +797,9 @@ impl EditDocument {
         })
     }
 
-    /// Applies each change's `side`. Returns false if a change can't be
-    /// applied: an unknown kind of change, or recreating an operation this
-    /// crate can't describe (only core operations can be recreated).
+    /// Applies each change's `side`, after [`EditDocument::matches`]: params
+    /// switch their operation on, and null removes it. Returns false if a
+    /// change can't be applied, being of an unknown kind.
     fn restore(&mut self, record: &Value, side: &str) -> bool {
         let Some(changes) = record.get("changes").and_then(Value::as_array).cloned() else {
             return false;
@@ -781,15 +809,7 @@ impl EditDocument {
                 return false;
             };
             if let Some(op) = change.get("op").and_then(Value::as_str) {
-                let exists = self.entry(op).is_some();
-                match (target.is_null(), exists) {
-                    (true, _) => self.set_params(op, None),
-                    (false, true) => self.set_params(op, Some(target)),
-                    (false, false) if CoreOpId::from_id(op).is_some() => {
-                        self.set_params(op, Some(target))
-                    }
-                    (false, false) => return false,
-                }
+                self.set_params(op, (!target.is_null()).then_some(target));
                 continue;
             }
             match (change.get("field").and_then(Value::as_str), target) {
@@ -801,7 +821,7 @@ impl EditDocument {
                         .collect();
                     self.set_tags(&tags);
                 }
-                (Some("rating"), rating) => match rating.as_u64() {
+                (Some("rating"), rating) => match whole(rating) {
                     Some(rating) if rating <= 5 => self.set_rating(rating as u8),
                     _ => return false,
                 },
@@ -812,13 +832,24 @@ impl EditDocument {
     }
 }
 
+/// Whether a history change holds only what format 1.0 defines. A field this
+/// version doesn't know, from a newer minor version, may say something about
+/// the change that undoing it would get wrong (edit format: "History").
+fn is_understood(change: &Value) -> bool {
+    change.as_object().is_some_and(|change| {
+        change
+            .keys()
+            .all(|key| matches!(key.as_str(), "op" | "field" | "from" | "to"))
+    })
+}
+
 fn read_operation(entry: &Value) -> Operation {
     let id = entry
         .get("id")
         .and_then(Value::as_str)
         .unwrap_or("")
         .to_string();
-    let version = entry.get("version").and_then(Value::as_u64).unwrap_or(0);
+    let version = entry.get("version").and_then(whole).unwrap_or(0);
     let core = CoreOpId::from_id(&id).and_then(|core| {
         CoreOperation::from_params(core, version, entry.get("params").unwrap_or(&Value::Null))
     });

@@ -354,7 +354,10 @@ fn fitted_crop(
 /// uncovered corner (formulas appendix, geometry.md). A hair of slack keeps an
 /// edge already on a pixel there. Returns the start and length, as fractions.
 pub fn on_pixels(start: f64, length: f64, size: f64) -> (f64, f64) {
-    let first = ((start.clamp(0.0, 1.0) * size) - 1e-6).ceil().max(0.0);
+    let first = ((start.clamp(0.0, 1.0) * size) - 1e-6)
+        .ceil()
+        .min(size - 1.0)
+        .max(0.0);
     let last = (((start + length).clamp(0.0, 1.0) * size) + 1e-6)
         .floor()
         .min(size)

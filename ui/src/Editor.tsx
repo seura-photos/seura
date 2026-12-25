@@ -606,10 +606,17 @@ export function Editor({ id, forceWebgl2 }: Props) {
         : choiceOf(aspect, frame);
     const state: CropState = {
       box: {
-        left: (current.cropX ?? 0) * frame.width,
-        top: (current.cropY ?? 0) * frame.height,
-        right: ((current.cropX ?? 0) + (current.cropWidth ?? 1)) * frame.width,
-        bottom: ((current.cropY ?? 0) + (current.cropHeight ?? 1)) * frame.height,
+        // Another app's crop can reach past the frame, where it's cut off.
+        left: Math.min((current.cropX ?? 0) * frame.width, frame.width - 1),
+        top: Math.min((current.cropY ?? 0) * frame.height, frame.height - 1),
+        right: Math.min(
+          ((current.cropX ?? 0) + (current.cropWidth ?? 1)) * frame.width,
+          frame.width,
+        ),
+        bottom: Math.min(
+          ((current.cropY ?? 0) + (current.cropHeight ?? 1)) * frame.height,
+          frame.height,
+        ),
       },
       angle: current.straighten ?? 0,
       ...chosen,
