@@ -261,6 +261,7 @@ pub fn dismiss<R: Runtime>(app: &AppHandle<R>) {
 }
 
 impl Updates {
+    #[cfg(target_os = "windows")]
     fn installing(&self) -> bool {
         self.found.lock().expect("updates lock").installing
     }
