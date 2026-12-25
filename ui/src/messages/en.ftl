@@ -666,6 +666,8 @@ settings-library = Library folders
 settings-no-folders = No library folders yet.
 settings-add-folder = Add folder…
 settings-remove = Remove
+# Its accessible name, since each folder in the list has one (ACC-2).
+settings-remove-folder = Remove { $folder }
 settings-cache = Cache
 settings-cache-measuring = Adding up its size…
 settings-cache-size = { $size }, for thumbnails and the library's index. Seura rebuilds it after you clear it, or if it's deleted.

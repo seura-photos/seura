@@ -13,7 +13,7 @@ function Opener() {
         Photo
       </button>
       {open && (
-        <Menu x={0} y={0} onClose={() => setOpen(false)}>
+        <Menu label="Test" x={0} y={0} onClose={() => setOpen(false)}>
           <button type="button" role="menuitem" className="menu-item">
             First
           </button>
@@ -92,7 +92,7 @@ describe("Menu (ACC-1)", () => {
     const menu = (x: number, y: number, flipX?: number) => {
       cleanup();
       render(
-        <Menu x={x} y={y} flipX={flipX} onClose={() => {}}>
+        <Menu label="Test" x={x} y={y} flipX={flipX} onClose={() => {}}>
           <button type="button" role="menuitem" className="menu-item">
             Item
           </button>

@@ -487,6 +487,7 @@ export function Library({ inert = false }: { inert?: boolean }) {
       )}
       {menu && (
         <FolderMenu
+          name={menu.folder.name}
           x={menu.x}
           y={menu.y}
           onClose={closeMenu}

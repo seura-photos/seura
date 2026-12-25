@@ -71,6 +71,21 @@ Object.defineProperty(HTMLElement.prototype, "clientHeight", {
   get: () => 600,
 });
 
+/** Moves the window to a screen with another scaling, as the browser tells
+ * of it: through the media query for the ratio it had. */
+function rescale(ratio: number) {
+  act(() => {
+    vi.stubGlobal("devicePixelRatio", ratio);
+    for (const changed of [...ratioChanged]) changed();
+  });
+}
+const ratioChanged = new Set<() => void>();
+vi.stubGlobal("matchMedia", () => ({
+  matches: false,
+  addEventListener: (_: string, changed: () => void) => ratioChanged.add(changed),
+  removeEventListener: (_: string, changed: () => void) => ratioChanged.delete(changed),
+}));
+
 function photo(id: number): PhotoInfo {
   return {
     id,
@@ -161,6 +176,19 @@ describe("Viewer (BRW-5)", () => {
       expect(mocks.backend.draw).toHaveBeenLastCalledWith({ exposureEv: 0.5, rotate: 90 }),
     );
     expect(mocks.fetchLinear.mock.calls.length).toBe(fetched);
+  });
+
+  it("decodes the photo again when the screen's scaling changes (DSP-1)", async () => {
+    show(2);
+    await fitted();
+    const fetched = mocks.fetchLinear.mock.calls.length;
+    rescale(2);
+    await waitFor(() =>
+      expect(mocks.viewPhoto).toHaveBeenLastCalledWith(2, [1, 3], 1600, 1200, false),
+    );
+    // Its new pixels, not the ones kept for a change to its edits.
+    await waitFor(() => expect(mocks.fetchLinear.mock.calls.length).toBeGreaterThan(fetched));
+    rescale(1);
   });
 
   it("moves through the grid's order with the arrow keys, stopping at the ends", async () => {

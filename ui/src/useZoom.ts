@@ -16,6 +16,7 @@ import {
   sourceRegion,
 } from "./preview";
 import { UPRIGHT } from "./preview/geometry";
+import { usePixelRatio } from "./usePixelRatio";
 import {
   clampView,
   fitView,
@@ -40,8 +41,10 @@ type Options = {
    * within the stage (its padding). */
   area: { width: number; height: number };
   inset?: { left: number; top: number };
-  /** The photo shown, by id, and its own upright size; `null` while none is. */
-  photo: { id: number; full: Size } | null;
+  /** The photo shown, by id, and its own upright size; `null` while none is.
+   * `preview` is the upright width of the pixels it's drawn from, given by a
+   * view that keeps them while its window grows. */
+  photo: { id: number; full: Size; preview?: number } | null;
   /** How the photo's edits turn, straighten and crop it: zoom works on
    * the photo as it's shown. */
   geometry?: Geometry | null;
@@ -84,7 +87,7 @@ export function useZoom({
   suspended = false,
   tool = false,
 }: Options) {
-  const scale = window.devicePixelRatio;
+  const scale = usePixelRatio();
   const stageSize: Size = { width: area.width * scale, height: area.height * scale };
   const placed = geometry ?? UPRIGHT;
   // The photo as it's shown: its edits' result.
@@ -105,11 +108,21 @@ export function useZoom({
       ? clampView(zoomed.view, photo.full, stageSize)
       : fitted;
   const isZoomed = photo !== null && current !== null && !isFit(current, photo.full, stageSize);
+  // Fitted, but drawn from too few pixels: the window grew, moved to a screen
+  // with a higher scaling, or the photo was cropped since it was opened
+  // (DSP-1). A couple of percent is only rounding.
+  const isSoft =
+    !isZoomed &&
+    !suspended &&
+    current !== null &&
+    upright?.preview !== undefined &&
+    upright.full.width * Math.min(1, current.zoom) > upright.preview * 1.02;
+  const needsDetail = isZoomed || isSoft;
 
   // Zoomed in, the part on screen is fetched sharp once zooming and
-  // panning rest.
+  // panning rest; fitted and soft, the whole photo is.
   const wanted =
-    photo && isZoomed && current ? visibleRegion(current, photo.full, stageSize, MARGIN) : null;
+    photo && needsDetail && current ? visibleRegion(current, photo.full, stageSize, MARGIN) : null;
   const wantedKey =
     wanted && current
       ? `${wanted.x},${wanted.y},${wanted.width},${wanted.height},${current.zoom}`
@@ -292,10 +305,10 @@ export function useZoom({
     percent: current
       ? formatNumber(current.zoom, { style: "percent", maximumFractionDigits: 0 })
       : null,
-    /** The whole photo's place, and the sharp part's while zoomed in. */
+    /** The whole photo's place, and the sharp part's while it's needed. */
     whole: photo ? place({ x: 0, y: 0, ...photo.full }) : null,
     sharp:
-      isZoomed && detail && detail.id === photo?.id && detail.turned === turned
+      needsDetail && detail && detail.id === photo?.id && detail.turned === turned
         ? place(detail.region)
         : null,
     zoomTo,

@@ -139,7 +139,7 @@ export function TagTree() {
         })}
       </ul>
       {menu && (
-        <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+        <Menu label={menu.tag} x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
           <button
             type="button"
             role="menuitem"
