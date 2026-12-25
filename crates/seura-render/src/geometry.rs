@@ -46,13 +46,20 @@ impl Geometry {
     pub fn new(settings: &Settings, width: u32, height: u32) -> Geometry {
         let frame = settings.oriented_size(width, height);
         let (across, down) = (f64::from(frame.0), f64::from(frame.1));
-        let left = round(settings.crop_x * across);
-        let top = round(settings.crop_y * down);
+        // Cut off at the frame's right and bottom edges, and never less than
+        // a pixel.
+        let side = |start: f64, length: f64, size: f64| {
+            let first = round(start * size).min(size - 1.0).max(0.0);
+            let length = round(length * size).max(1.0).min(size - first);
+            (first as u32, length as u32)
+        };
+        let horizontal = side(settings.crop_x, settings.crop_width, across);
+        let vertical = side(settings.crop_y, settings.crop_height, down);
         let crop = Rect {
-            left: left.max(0.0) as u32,
-            top: top.max(0.0) as u32,
-            width: round(settings.crop_width * across).max(1.0) as u32,
-            height: round(settings.crop_height * down).max(1.0) as u32,
+            left: horizontal.0,
+            top: vertical.0,
+            width: horizontal.1,
+            height: vertical.1,
         };
         Geometry {
             upright: (width, height),

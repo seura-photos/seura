@@ -17,6 +17,11 @@ pub fn edit_file_path(photo: &Path) -> PathBuf {
     photo.with_file_name(name)
 }
 
+/// The name of the photo that the edit file at `path` belongs to.
+fn photo_name(path: &Path) -> Option<&str> {
+    path.file_name()?.to_str()?.strip_suffix(".seura.json")
+}
+
 /// Why an edit file couldn't be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum LoadError {
@@ -141,6 +146,12 @@ impl EditFile {
         self.check_unchanged()?;
 
         let mut document = self.document.clone();
+        // The edit file belongs to the photo its own name gives, so a photo
+        // and edit file renamed together have the old name in it until now
+        // (edit format: "Photo identity"). A preset has no photo.
+        if let Some(photo) = photo_name(&self.path) {
+            document.rename_photo(photo)?;
+        }
         document.stamp(writer.app, writer.version, at);
         let bytes = document.to_bytes()?;
         write_atomically_with(&self.path, &bytes, rename)?;
@@ -349,6 +360,33 @@ mod tests {
         file.save(writer, OffsetDateTime::now_utc()).unwrap();
         let reloaded = EditFile::load(&path).unwrap().unwrap();
         assert_eq!(reloaded.document.rating(), 5);
+    }
+
+    #[test]
+    fn saving_names_the_photo_by_the_edit_files_own_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Beach.jpg.seura.json");
+        // The photo and its edit file were renamed together.
+        let text = r#"{"format":"seura-edit","formatVersion":"1.0","photo":{"file":"IMG_1.jpg","size":1},"rating":2}"#;
+        fs::write(&path, text).unwrap();
+        let writer = Writer {
+            app: "Test",
+            version: "1",
+        };
+        let mut file = EditFile::load(&path).unwrap().unwrap();
+        file.document
+            .apply(
+                &crate::Action {
+                    label: "Rating".into(),
+                    edits: vec![crate::Edit::Rating(5)],
+                },
+                OffsetDateTime::now_utc(),
+            )
+            .unwrap();
+        file.save(writer, OffsetDateTime::now_utc()).unwrap();
+        let saved = EditFile::load(&path).unwrap().unwrap().document;
+        assert_eq!(saved.photo().unwrap().file, "Beach.jpg");
+        assert_eq!(saved.rating(), 5);
     }
 
     #[test]

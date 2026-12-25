@@ -851,6 +851,10 @@ pub fn turn_action(mine: &Mine, turn: Turn) -> Action {
             height,
             ..
         } = *crop;
+        // Only what's in the frame, which is what's drawn (geometry.md). A
+        // crop that starts on its far edge draws the last row or column.
+        let (x, y) = (x.min(1.0 - 1e-6), y.min(1.0 - 1e-6));
+        let (width, height) = (width.min(1.0 - x), height.min(1.0 - y));
         let (x, y, width, height) = match turn {
             Turn::Right => (1.0 - y - height, x, height, width),
             Turn::Left => (y, 1.0 - x - width, height, width),
@@ -1452,6 +1456,27 @@ mod tests {
         assert_eq!(bytes.len(), 8 + 8 * 2);
         // 1.0 as a half float is 0x3c00.
         assert_eq!(&bytes[8..10], &[0x00, 0x3c]);
+    }
+
+    #[test]
+    fn a_crop_past_the_frame_can_still_be_turned() {
+        // Another app's crop: cut off at the photo's edge when drawn.
+        for (x, width) in [(0.8, 0.5), (1.0, 0.5)] {
+            let crop = CoreOperation::Crop(Crop {
+                x,
+                y: 0.0,
+                width,
+                height: 1.0,
+                aspect: None,
+            });
+            for turn in [Turn::Left, Turn::Right, Turn::Horizontal, Turn::Vertical] {
+                let mine = turned(std::slice::from_ref(&crop), &[]);
+                let mut document = EditDocument::new_preset("Turned");
+                document
+                    .apply(&turn_action(&mine, turn), time::OffsetDateTime::UNIX_EPOCH)
+                    .unwrap();
+            }
+        }
     }
 
     /// The Editor's operations after these turns, from `start`.

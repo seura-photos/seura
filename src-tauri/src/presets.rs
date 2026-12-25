@@ -121,10 +121,11 @@ pub fn summaries(folder: &PresetsFolder) -> std::io::Result<Vec<PresetSummary>> 
             let holds = |stage: Stage| {
                 preset.document.as_ref().is_ok_and(|document| {
                     document.operations().iter().any(|operation| {
-                        operation
-                            .core
-                            .as_ref()
-                            .is_some_and(|core| core.id().stage() == stage)
+                        operation.enabled
+                            && operation
+                                .core
+                                .as_ref()
+                                .is_some_and(|core| core.id().stage() == stage)
                     })
                 })
             };

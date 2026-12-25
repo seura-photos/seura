@@ -171,7 +171,7 @@ The core analyzes the guide image (the photo at 1024 pixels on its long side), a
 
 - **Model:** each file is kept as both a typed view (the operations Seura knows) and the original JSON value. Saving writes known fields from the typed view and copies every unknown operation, field, and extension back exactly (FIL-5).
 - **Validation:** against the edit-format JSON Schema (`jsonschema` crate) plus the rules the schema can't express (canonical order, uniqueness, tag case), mirroring `tools/check.py` in the format repository. Files that fail are never overwritten without confirmation (FIL-4).
-- **Writes:** debounced to within one second of the last change (EDT-11); temporary file in the same folder, `fsync`, then rename (FIL-2). Numbers are rounded to four decimals.
+- **Writes:** debounced to within one second of the last change (EDT-11); temporary file in the same folder, `fsync`, then rename (FIL-2). Numbers are rounded to four decimals, and crop fractions to six.
 - **External changes** (FIL-3): the watcher reports changes to edit files; if the content differs from what Seura last wrote, the index updates and the UI shows the notice.
 - **History:** capped at 50 records, with the consistency check before undo, exactly as the format specifies.
 - **Presets:** the same code, in `kind: "preset"` mode.

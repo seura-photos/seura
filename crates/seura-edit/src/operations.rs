@@ -150,13 +150,13 @@ pub struct Straighten {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Crop {
-    #[serde(serialize_with = "number")]
+    #[serde(serialize_with = "crop_fraction")]
     pub x: f64,
-    #[serde(serialize_with = "number")]
+    #[serde(serialize_with = "crop_fraction")]
     pub y: f64,
-    #[serde(serialize_with = "number")]
+    #[serde(serialize_with = "crop_fraction")]
     pub width: f64,
-    #[serde(serialize_with = "number")]
+    #[serde(serialize_with = "crop_fraction")]
     pub height: f64,
     /// The user's ratio lock, such as `"4:3"`; editing only, not rendering.
     #[serde(default)]
@@ -315,7 +315,17 @@ impl CoreOperation {
 /// Rounds to four decimal places and writes whole numbers as integers, so
 /// files stay readable and stable (edit format: "Rules for readers and writers").
 fn number<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
-    let rounded = round4(*value);
+    rounded_number(*value, 10_000.0, serializer)
+}
+
+/// [`number`] for a crop's fractions, with six decimals: with four, an edge
+/// can land on the wrong pixel in a photo more than 10,000 pixels across.
+fn crop_fraction<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+    rounded_number(*value, 1_000_000.0, serializer)
+}
+
+fn rounded_number<S: Serializer>(value: f64, scale: f64, serializer: S) -> Result<S::Ok, S::Error> {
+    let rounded = round_to(value, scale);
     if rounded.fract() == 0.0 && rounded.abs() < 1e15 {
         serializer.serialize_i64(rounded as i64)
     } else {
@@ -354,8 +364,8 @@ where
     whole_number(deserializer).map(Some)
 }
 
-pub(crate) fn round4(value: f64) -> f64 {
-    let rounded = (value * 10_000.0).round() / 10_000.0;
+fn round_to(value: f64, scale: f64) -> f64 {
+    let rounded = (value * scale).round() / scale;
     // Avoid writing -0.
     if rounded == 0.0 { 0.0 } else { rounded }
 }

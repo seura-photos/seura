@@ -73,10 +73,13 @@ fn examples_are_read_as_their_kind() {
 
 #[test]
 fn invalid_files_are_rejected() {
+    // These two are refused while the JSON is read, not by a rule after it.
+    let while_reading = ["number-out-of-range.json", "repeated-name.json"];
     for path in files_in("tests/invalid") {
+        let name = path.file_name().unwrap().to_str().unwrap();
         match EditDocument::parse(&fs::read(&path).unwrap()) {
             Ok(_) => panic!("{} should be rejected", path.display()),
-            Err(ReadError::Syntax(e)) => {
+            Err(ReadError::Syntax(e)) if !while_reading.contains(&name) => {
                 panic!(
                     "{} should be rejected by a rule, not a syntax error: {e}",
                     path.display()

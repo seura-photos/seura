@@ -68,12 +68,14 @@ export function orientedSize(size: Size, geometry: Geometry): Size {
  * files hold only finite numbers, so there is none here. */
 export function cropPixels(geometry: Geometry, full: Size): Region {
   const frame = orientedSize(full, geometry);
-  return {
-    x: round((geometry.cropX ?? 0) * frame.width),
-    y: round((geometry.cropY ?? 0) * frame.height),
-    width: Math.max(1, round((geometry.cropWidth ?? 1) * frame.width)),
-    height: Math.max(1, round((geometry.cropHeight ?? 1) * frame.height)),
+  // Cut off at the frame's right and bottom edges, and never less than a pixel.
+  const side = (start: number, length: number, size: number): [number, number] => {
+    const first = Math.min(round(start * size), size - 1);
+    return [first, Math.min(Math.max(1, round(length * size)), size - first)];
   };
+  const [x, width] = side(geometry.cropX ?? 0, geometry.cropWidth ?? 1, frame.width);
+  const [y, height] = side(geometry.cropY ?? 0, geometry.cropHeight ?? 1, frame.height);
+  return { x, y, width, height };
 }
 
 /** The result's size for an upright photo of `full` size: its crop's. */

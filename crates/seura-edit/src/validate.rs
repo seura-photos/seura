@@ -26,7 +26,6 @@ fn build(schema: &str) -> Validator {
         serde_json::from_str(schema).expect("the edit format schemas are valid JSON");
     jsonschema::options()
         .with_draft(Draft::Draft202012)
-        .should_validate_formats(true)
         .build(&schema)
         .expect("the edit format schema compiles")
 }

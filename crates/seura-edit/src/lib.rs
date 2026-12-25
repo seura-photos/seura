@@ -13,6 +13,7 @@
 
 mod document;
 mod file;
+mod json;
 mod operations;
 mod paste;
 mod preset;
