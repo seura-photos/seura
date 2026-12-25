@@ -65,6 +65,7 @@ export function App() {
       events.exportProgress.listen(({ payload }) => useStore.getState().exportProgress(payload)),
       events.scanProgress.listen(({ payload }) => useStore.setState({ progress: payload })),
       events.quitRequested.listen(() => void useStore.getState().quit()),
+      events.updateSaveRequested.listen(() => void useStore.getState().saveForUpdate()),
       events.deletionExplained.listen(({ payload }) =>
         useStore.getState().explainDeletion(payload),
       ),
@@ -154,6 +155,11 @@ export function App() {
   useEffect(() => {
     void commands.photosChosen(anyChosen);
   }, [anyChosen]);
+
+  // An update waits for a review to end (SET-4).
+  useEffect(() => {
+    void commands.reviewing(reviewing);
+  }, [reviewing]);
 
   // And its Clean Up… while the Library is showing (CLN-1).
   const inLibrary = useStore(libraryShowing);

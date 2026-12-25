@@ -318,6 +318,11 @@ export function Editor({ id, forceWebgl2 }: Props) {
     (photoId: number, edit: PhotoEdit) => {
       saving.current = saving.current.then(async () => {
         const result = await commands.editPhoto(photoId, edit);
+        if (
+          result.status === "error" ||
+          ["readOnly", "unreadable", "failed"].includes(result.data.kind)
+        )
+          useStore.setState(({ editorFailures }) => ({ editorFailures: editorFailures + 1 }));
         if (result.status === "error") say(t("editor-save-failed", { reason: result.error }));
         else if (result.data.kind === "saved") {
           // A turn or a crop is the core's to finish, so the Editor shows

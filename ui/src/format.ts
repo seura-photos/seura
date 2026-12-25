@@ -55,6 +55,13 @@ export function formatDateTime(
   }).format(new Date(secondsSince1970 * 1000));
 }
 
+/** The time of a real moment, such as "9:41 AM", in the computer's time zone. */
+export function formatTime(secondsSince1970: number): string {
+  return new Intl.DateTimeFormat(region, { timeStyle: "short" }).format(
+    new Date(secondsSince1970 * 1000),
+  );
+}
+
 /**
  * Two dates taken, as a range in the region's own style (BRW-6; #125):
  * parts they share are written once, such as "Mar 26, 2007, 12:51 – 3:10

@@ -49,7 +49,7 @@ pub use platform::{
 pub use scan::ScanReport;
 pub use settings::{
     DEFAULT_THUMBNAIL_SIZE, ExportFileFormat, ExportSettings, SETTINGS_FILE, SIDEBAR_WIDTHS,
-    Settings, SettingsError, SettingsFile, Sort, SortBy, THUMBNAIL_SIZES,
+    Settings, SettingsError, SettingsFile, Sort, SortBy, THUMBNAIL_SIZES, UpdateNotNow,
 };
 pub use snapshot::SNAPSHOT_FILE;
 

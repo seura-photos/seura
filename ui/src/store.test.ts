@@ -23,6 +23,7 @@ vi.mock("./bindings", () => ({
     enhanceDownloading: vi.fn(() => mocks.finish),
     stopDownloads: vi.fn(() => Promise.resolve()),
     finishQuit: vi.fn(() => Promise.resolve()),
+    updateSaved: vi.fn((saved: boolean) => Promise.resolve(void saved)),
   },
 }));
 
@@ -157,6 +158,40 @@ describe("store", () => {
     it("exits at once with nothing waiting", async () => {
       await useStore.getState().quit();
       expect(commands.finishQuit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("saving before an update (SET-4, EDT-11)", () => {
+    afterEach(() => vi.mocked(commands.updateSaved).mockClear());
+    const fail = () =>
+      useStore.setState(({ editorFailures }) => ({ editorFailures: editorFailures + 1 }));
+
+    it("says it's saved once the waiting change is", async () => {
+      let saved: () => void = () => {};
+      useStore.setState({ editorFlush: () => new Promise<void>((done) => (saved = done)) });
+      const saving = useStore.getState().saveForUpdate();
+      await Promise.resolve();
+      expect(commands.updateSaved).not.toHaveBeenCalled();
+      saved();
+      await saving;
+      expect(commands.updateSaved).toHaveBeenCalledWith(true);
+    });
+
+    it("says so when that save fails", async () => {
+      useStore.setState({
+        editorFlush: () => {
+          fail();
+          return Promise.resolve();
+        },
+      });
+      await useStore.getState().saveForUpdate();
+      expect(commands.updateSaved).toHaveBeenCalledWith(false);
+    });
+
+    it("isn't held up by a save that failed before", async () => {
+      fail();
+      await useStore.getState().saveForUpdate();
+      expect(commands.updateSaved).toHaveBeenCalledWith(true);
     });
   });
 
