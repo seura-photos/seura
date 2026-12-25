@@ -70,6 +70,8 @@ The first build after adding it takes longer; later ones don't. It's kept out of
 
 `SEURA_LOCALE=pseudo` pseudo-translates every string, lengthened about 40% and accented, to check that translations would fit (ACC-7). Text lives in Project Fluent catalogs: `ui/src/messages/en.ftl` and `src-tauri/messages/en.ftl`.
 
+`SEURA_UPDATES=<address>` makes a development build read its update manifest from that address instead of the website, and `SEURA_UPDATES_KEY=<public key>` makes it trust another updater key, to try an update with a throwaway key. Without the first, development builds never check at launch, and release builds ignore both.
+
 Run from the repository root:
 
 | Task | Command |

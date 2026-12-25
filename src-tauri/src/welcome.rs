@@ -180,6 +180,7 @@ pub fn finish<R: Runtime>(
     drop(settings);
     welcome.needed.store(false, Ordering::Relaxed);
 
+    crate::updates::at_launch(app);
     library.rewatch();
     let handle = app.clone();
     std::thread::spawn(move || {

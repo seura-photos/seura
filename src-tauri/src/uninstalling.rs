@@ -135,10 +135,11 @@ fn answer(request: Request) -> Result<Lines, String> {
 }
 
 /// Removes what the system kept about Seura (decision 0013): Direct3D's
-/// shader cache, and the hidden folders Seura never writes to, which go to
+/// shader cache, an update installer left in the temporary folder, and the hidden folders Seura never writes to, which go to
 /// the Recycle Bin since whatever is in them is unexpected. None of it is
 /// the user's, so what can't go is left without a word.
 fn remove_system_s(app: &tauri::AppHandle, trash_all: &dyn Fn(&[PathBuf]) -> io::Result<()>) {
+    crate::updates::remove_leftovers(&std::env::temp_dir());
     let paths = app.path();
     if let (Ok(local), Ok(program)) = (paths.local_data_dir(), std::env::current_exe()) {
         shader_cache::remove(&local.join("D3DSCache"), &program);
