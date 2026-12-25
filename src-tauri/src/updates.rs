@@ -7,20 +7,22 @@
 //! - The download stays in memory until its signature has been verified with
 //!   the public key in `tauri.conf.json`, which also covers its version. On
 //!   Windows the installer is then written to the temporary folder and run.
-//! - Whatever edit is waiting is saved first, as when quitting (EDT-11).
+//! - Nothing restarts until the user says so, and whatever edit is waiting
+//!   is saved first (EDT-11). If it can't be, Seura doesn't restart.
 
 #[cfg(any(target_os = "windows", test))]
 use std::fs;
 #[cfg(any(target_os = "windows", test))]
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::Serialize;
+use seura_library::{Settings, UpdateNotNow};
 use specta::Type;
 use tauri::{AppHandle, Manager, Runtime};
-use tauri_plugin_updater::{Update, UpdaterExt};
+use tauri_plugin_updater::{Error, Update, UpdaterExt};
 use tauri_specta::Event;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
@@ -43,62 +45,216 @@ const BETWEEN_CHECKS: time::Duration = time::Duration::days(1);
 const CHECK_LIMIT: Duration = Duration::from_secs(20);
 const STALL_LIMIT: Duration = Duration::from_secs(30);
 
-/// A newer version the user can install.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
-#[serde(rename_all = "camelCase")]
-pub struct AvailableUpdate {
-    pub version: String,
-}
+/// How long Not now hides a version (SET-4).
+const NOT_NOW_FOR: time::Duration = time::Duration::days(7);
+/// How long restarting waits for the UI to save. Unlike a quit, it then
+/// doesn't go ahead.
+const SAVE_LIMIT: Duration = Duration::from_secs(10);
 
-/// What the UI shows about updates.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
+/// What the UI shows about updates: one state for the Library's notice and
+/// Settings, which is a window of its own on macOS.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateStatus {
     /// When a check last got an answer, as RFC 3339 in UTC.
     pub last_checked: Option<String>,
-    pub available: Option<AvailableUpdate>,
-    /// The user chose Not now: only Settings offers it until the next launch.
-    pub dismissed: bool,
-    pub installing: bool,
+    pub checking: bool,
+    /// Why the last Check now failed. A check at launch says nothing.
+    pub check_problem: Option<UpdateProblem>,
+    /// A check since Seura started found nothing newer.
+    pub up_to_date: bool,
+    /// The newer version found.
+    pub version: Option<String>,
+    pub step: UpdateStep,
+    /// The user chose Not now or Later: only Settings offers it.
+    pub hidden: bool,
+    /// What Restart now has to wait for.
+    pub busy: Option<UpdateBusy>,
 }
 
-/// The status changed: a version was found, put off, or began installing.
+/// How far the update found has got.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum UpdateStep {
+    #[default]
+    Available,
+    /// In percent; none if the server didn't say how big it is.
+    Downloading {
+        percent: Option<u8>,
+    },
+    /// Downloaded and verified. `unsaved` if restarting stopped because an
+    /// edit couldn't be saved.
+    Ready {
+        unsaved: bool,
+    },
+    /// Saving what's waiting, then installing.
+    Restarting,
+    DownloadFailed {
+        problem: UpdateProblem,
+    },
+    InstallFailed {
+        problem: UpdateProblem,
+    },
+}
+
+/// Why something about an update failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum UpdateProblem {
+    /// The website's name couldn't be looked up.
+    Offline,
+    /// No answer, or it stopped part way.
+    NoAnswer,
+    /// An answer Seura can't use.
+    BadAnswer,
+    /// The download isn't signed as it should be.
+    Unverified,
+    Other {
+        reason: String,
+    },
+}
+
+/// What's under way, the first that applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateBusy {
+    Review,
+    Export,
+    Batch,
+}
+
+/// The status changed.
 #[derive(Clone, Debug, Serialize, Type, Event)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateChanged {
     pub status: UpdateStatus,
 }
 
-/// How much of the update has arrived, in percent; none if the server didn't
-/// say how big it is.
+/// Restart now was chosen: the UI saves what's waiting and answers with
+/// `update_saved`.
 #[derive(Clone, Debug, Serialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateProgress {
-    pub percent: Option<u8>,
-}
-
-/// The update couldn't be installed after the download, and Seura carries on.
-#[derive(Clone, Debug, Serialize, Type, Event)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateFailed {
-    pub reason: String,
-}
+pub struct UpdateSaveRequested;
 
 #[derive(Default)]
 pub struct Updates {
-    found: Mutex<Found>,
-    /// Goes up when a download starts or is cancelled, so an old one knows
-    /// it isn't wanted.
-    download: AtomicU64,
+    state: Mutex<State>,
 }
 
 #[derive(Default)]
-struct Found {
+struct State {
     update: Option<Update>,
-    dismissed: bool,
-    installing: bool,
+    step: UpdateStep,
+    /// The package, once verified.
+    package: Option<Vec<u8>>,
+    checking: bool,
+    /// The user asked for the check under way.
+    asked: bool,
+    check_problem: Option<UpdateProblem>,
+    up_to_date: bool,
+    /// Later: hidden until the next launch.
+    later: bool,
+    /// Goes up when a download starts or is cancelled, so an old one knows
+    /// it isn't wanted.
+    download: u64,
     /// Stops the download under way.
     stop: Option<Box<dyn Fn() + Send>>,
+    /// Where the UI's answer to [`UpdateSaveRequested`] goes.
+    saved: Option<Sender<bool>>,
+    reviewing: bool,
+    exports: u32,
+    batches: u32,
+}
+
+impl State {
+    fn busy(&self) -> Option<UpdateBusy> {
+        if self.reviewing {
+            Some(UpdateBusy::Review)
+        } else if self.exports > 0 {
+            Some(UpdateBusy::Export)
+        } else if self.batches > 0 {
+            Some(UpdateBusy::Batch)
+        } else {
+            None
+        }
+    }
+
+    /// Whether the update found is on its way, so a check leaves it alone.
+    fn under_way(&self) -> bool {
+        matches!(
+            self.step,
+            UpdateStep::Downloading { .. } | UpdateStep::Ready { .. } | UpdateStep::Restarting
+        )
+    }
+}
+
+fn lock<R: Runtime>(app: &AppHandle<R>) -> MutexGuard<'_, State> {
+    app.state::<Updates>()
+        .inner()
+        .state
+        .lock()
+        .expect("updates lock")
+}
+
+/// While it lives, something is under way that a restart would interrupt.
+pub struct UnderWay<R: Runtime> {
+    app: AppHandle<R>,
+    export: bool,
+}
+
+pub fn export_under_way<R: Runtime>(app: &AppHandle<R>) -> UnderWay<R> {
+    UnderWay::new(app, true)
+}
+
+pub fn batch_under_way<R: Runtime>(app: &AppHandle<R>) -> UnderWay<R> {
+    UnderWay::new(app, false)
+}
+
+impl<R: Runtime> UnderWay<R> {
+    fn new(app: &AppHandle<R>, export: bool) -> Self {
+        let this = Self {
+            app: app.clone(),
+            export,
+        };
+        this.count(1);
+        this
+    }
+
+    fn count(&self, by: i32) {
+        let tell = {
+            let mut state = lock(&self.app);
+            let before = state.busy();
+            let count = if self.export {
+                &mut state.exports
+            } else {
+                &mut state.batches
+            };
+            *count = count.saturating_add_signed(by);
+            before != state.busy() && state.update.is_some()
+        };
+        if tell {
+            changed(&self.app);
+        }
+    }
+}
+
+impl<R: Runtime> Drop for UnderWay<R> {
+    fn drop(&mut self) {
+        self.count(-1);
+    }
+}
+
+/// The UI says a review began or ended.
+pub fn reviewing<R: Runtime>(app: &AppHandle<R>, on: bool) {
+    lock(app).reviewing = on;
+    changed(app);
 }
 
 /// Where this build looks: a pre-release build, below 1.0 or with a suffix,
@@ -139,7 +295,8 @@ pub fn at_launch<R: Runtime>(app: &AppHandle<R>) {
             let app = app.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(60));
-                if !app.state::<Updates>().installing() {
+                // One being put in place now has just been written there.
+                if lock(&app).step != UpdateStep::Restarting {
                     remove_leftovers(&std::env::temp_dir());
                 }
             });
@@ -148,35 +305,83 @@ pub fn at_launch<R: Runtime>(app: &AppHandle<R>) {
             let settings = app.state::<AppSettings>();
             let file = settings.0.lock().expect("settings lock");
             file.settings.check_for_updates
-                && is_due(
-                    file.settings.last_update_check.as_deref(),
-                    OffsetDateTime::now_utc(),
-                )
+                && (file.settings.update_unfinished
+                    || is_due(
+                        file.settings.last_update_check.as_deref(),
+                        OffsetDateTime::now_utc(),
+                    ))
         };
         let quiet = cfg!(debug_assertions) && development_switch(MANIFEST_SWITCH).is_none();
-        if wanted
-            && !quiet
-            && !crate::measure::active()
-            && let Err(error) = tauri::async_runtime::block_on(check(&app))
-        {
-            eprintln!("Checking for updates failed: {error}");
+        if wanted && !quiet && !crate::measure::active() {
+            tauri::async_runtime::block_on(check(&app, false));
         }
     });
 }
 
-/// Asks the website whether there's a newer version.
-pub async fn check<R: Runtime>(app: &AppHandle<R>) -> Result<UpdateStatus, String> {
+/// Whether Not now still hides `version`: for a week, and not if the clock
+/// was wrong when it was chosen.
+fn is_put_off(not_now: Option<&UpdateNotNow>, version: &str, now: OffsetDateTime) -> bool {
+    not_now.is_some_and(|not_now| {
+        not_now.version == version
+            && OffsetDateTime::parse(&not_now.at, &Rfc3339)
+                .is_ok_and(|at| at <= now && now - at < NOT_NOW_FOR)
+    })
+}
+
+/// Asks the website whether there's a newer version. `asked` by the user,
+/// it says why it failed. One check at a time.
+pub async fn check<R: Runtime>(app: &AppHandle<R>, asked: bool) {
+    {
+        let mut state = lock(app);
+        state.asked |= asked;
+        if state.checking {
+            return;
+        }
+        state.checking = true;
+        state.check_problem = None;
+    }
+    changed(app);
+    let found = ask(app).await;
+    let answered = found.is_ok();
+    {
+        let mut state = lock(app);
+        state.checking = false;
+        let asked = std::mem::take(&mut state.asked);
+        match found {
+            Ok(found) => {
+                state.up_to_date = found.is_none();
+                // One on its way stays the one shown.
+                if !state.under_way() {
+                    state.update = found;
+                    state.step = UpdateStep::Available;
+                }
+            }
+            Err(error) => {
+                eprintln!("Checking for updates failed: {error}");
+                if asked {
+                    state.check_problem = Some(problem(&error));
+                }
+            }
+        }
+    }
+    if answered {
+        let ready = lock(app).package.is_some();
+        change_settings(app, |settings| {
+            settings.last_update_check = now_text();
+            settings.update_unfinished = ready;
+        });
+    }
+    changed(app);
+}
+
+async fn ask<R: Runtime>(app: &AppHandle<R>) -> Result<Option<Update>, Error> {
     let version = app.package_info().version.to_string();
     let manifest =
         development_switch(MANIFEST_SWITCH).unwrap_or_else(|| manifest_for(&version).to_string());
-    let manifest = manifest
-        .parse()
-        .map_err(|error| format!("{manifest}: {error}"))?;
     let handle = app.clone();
     let mut updater = app
         .updater_builder()
-        .endpoints(vec![manifest])
-        .map_err(|error| error.to_string())?
+        .endpoints(vec![manifest.parse()?])?
         // The download has no overall limit, only one on standing still.
         .configure_client(|client| {
             client
@@ -192,197 +397,276 @@ pub async fn check<R: Runtime>(app: &AppHandle<R>) -> Result<UpdateStatus, Strin
     if let Some(key) = development_switch(KEY_SWITCH) {
         updater = updater.pubkey(key);
     }
-    let found = updater
-        .build()
-        .map_err(|error| error.to_string())?
-        .check()
-        .await
-        .map_err(|error| error.to_string())?;
-    {
-        let updates = app.state::<Updates>();
-        let mut state = updates.found.lock().expect("updates lock");
-        // One being installed stays the one shown.
-        if !state.installing {
-            let version = |update: &Option<Update>| update.as_ref().map(|u| u.version.clone());
-            if version(&state.update) != version(&found) {
-                state.dismissed = false;
+    updater.build()?.check().await
+}
+
+/// What to say about `error`.
+fn problem(error: &Error) -> UpdateProblem {
+    match error {
+        Error::Reqwest(error) => {
+            // The library that looks up names says so only in its text.
+            let mut source = std::error::Error::source(error);
+            while let Some(cause) = source {
+                if cause.to_string().contains("dns error") {
+                    return UpdateProblem::Offline;
+                }
+                source = cause.source();
             }
-            state.update = found;
+            if error.is_decode() && !error.is_body() && !error.is_timeout() {
+                UpdateProblem::BadAnswer
+            } else {
+                UpdateProblem::NoAnswer
+            }
         }
+        Error::Network(_)
+        | Error::ReleaseNotFound
+        | Error::Serialization(_)
+        | Error::Semver(_)
+        | Error::TargetNotFound(_)
+        | Error::TargetsNotFound(_) => UpdateProblem::BadAnswer,
+        Error::Minisign(_)
+        | Error::Base64(_)
+        | Error::SignatureUtf8(_)
+        | Error::SignedVersionMismatch { .. }
+        | Error::MissingSignedVersion => UpdateProblem::Unverified,
+        other => UpdateProblem::Other {
+            reason: other.to_string(),
+        },
     }
-    {
-        let settings = app.state::<AppSettings>();
-        let mut file = settings.0.lock().expect("settings lock");
-        file.settings.last_update_check = OffsetDateTime::now_utc()
-            .replace_nanosecond(0)
-            .ok()
-            .and_then(|now| now.format(&Rfc3339).ok());
-        // Not saved, it only means another check at the next launch.
-        let _ = file.save();
-    }
-    Ok(changed(app))
+}
+
+fn now_text() -> Option<String> {
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).ok()?;
+    now.format(&Rfc3339).ok()
+}
+
+/// Changes what's remembered about updates. Not saved, it only means being
+/// asked, or checking, once more.
+fn change_settings<R: Runtime>(app: &AppHandle<R>, change: impl FnOnce(&mut Settings)) {
+    let settings = app.state::<AppSettings>();
+    let mut file = settings.0.lock().expect("settings lock");
+    change(&mut file.settings);
+    let _ = file.save();
 }
 
 pub fn status<R: Runtime>(app: &AppHandle<R>) -> UpdateStatus {
-    let last_checked = {
+    let (last_checked, not_now) = {
         let settings = app.state::<AppSettings>();
         let file = settings.0.lock().expect("settings lock");
-        file.settings.last_update_check.clone()
+        (
+            file.settings.last_update_check.clone(),
+            file.settings.update_not_now.clone(),
+        )
     };
-    let updates = app.state::<Updates>();
-    let found = updates.found.lock().expect("updates lock");
+    let state = lock(app);
+    let version = state.update.as_ref().map(|update| update.version.clone());
+    let put_off = !state.under_way()
+        && version.as_deref().is_some_and(|version| {
+            is_put_off(not_now.as_ref(), version, OffsetDateTime::now_utc())
+        });
     UpdateStatus {
         last_checked,
-        available: found.update.as_ref().map(|update| AvailableUpdate {
-            version: update.version.clone(),
-        }),
-        dismissed: found.dismissed,
-        installing: found.installing,
+        checking: state.checking,
+        check_problem: state.check_problem.clone(),
+        up_to_date: state.up_to_date,
+        version,
+        step: state.step.clone(),
+        hidden: state.later || put_off,
+        busy: state.busy(),
     }
 }
 
-fn changed<R: Runtime>(app: &AppHandle<R>) -> UpdateStatus {
+/// Tells both windows.
+fn changed<R: Runtime>(app: &AppHandle<R>) {
     let status = status(app);
-    let _ = UpdateChanged {
-        status: status.clone(),
-    }
-    .emit(app);
-    status
+    let _ = UpdateChanged { status }.emit(app);
 }
 
-/// Not now: the notice goes until the next launch; Settings still offers it.
-pub fn dismiss<R: Runtime>(app: &AppHandle<R>) {
-    app.state::<Updates>()
-        .found
-        .lock()
-        .expect("updates lock")
-        .dismissed = true;
+/// Not now, or Later once it's ready. Settings still offers it.
+pub fn put_off<R: Runtime>(app: &AppHandle<R>) {
+    let version = {
+        let mut state = lock(app);
+        if state.under_way() {
+            state.later = true;
+            None
+        } else {
+            state.update.as_ref().map(|update| update.version.clone())
+        }
+    };
+    if let (Some(version), Some(at)) = (version, now_text()) {
+        change_settings(app, |settings| {
+            settings.update_not_now = Some(UpdateNotNow { version, at });
+        });
+    }
     changed(app);
 }
 
-impl Updates {
-    #[cfg(target_os = "windows")]
-    fn installing(&self) -> bool {
-        self.found.lock().expect("updates lock").installing
-    }
-
-    /// Takes the found update to install it, unless one is under way.
-    fn begin(&self) -> Option<(Update, u64)> {
-        let mut found = self.found.lock().expect("updates lock");
-        if found.installing {
-            return None;
-        }
-        let update = found.update.clone()?;
-        found.installing = true;
-        Some((update, self.download.fetch_add(1, Ordering::SeqCst) + 1))
-    }
-
-    fn wanted(&self, download: u64) -> bool {
-        self.download.load(Ordering::SeqCst) == download
-    }
-
-    /// Ends `download`, if it's still the one under way.
-    fn end(&self, download: u64) {
-        let mut found = self.found.lock().expect("updates lock");
-        if self.wanted(download) {
-            found.installing = false;
-            found.stop = None;
-        }
-    }
-}
-
-/// Downloads the update and verifies it, then saves what's waiting and
-/// installs it, which restarts Seura. Returns once it's downloaded, or with
-/// `false` if it was cancelled. Nothing is written to disk before the
-/// signature is verified.
-pub async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<bool, String> {
-    let updates = app.state::<Updates>();
-    let Some((update, download)) = updates.begin() else {
-        return Err("there's no update to install".into());
+/// Downloads the update found and verifies it, in the background. Nothing
+/// is written to disk, and nothing restarts.
+pub async fn install<R: Runtime>(app: &AppHandle<R>) {
+    let (update, download) = {
+        let mut state = lock(app);
+        let Some(update) = state.update.clone().filter(|_| !state.under_way()) else {
+            return;
+        };
+        state.step = UpdateStep::Downloading { percent: None };
+        state.download += 1;
+        (update, state.download)
     };
     changed(app);
     let task = {
-        let (app, update) = (app.clone(), update.clone());
+        let app = app.clone();
         tauri::async_runtime::spawn(async move {
-            let (mut arrived, mut said) = (0u64, None);
-            update
-                .download(
-                    |chunk, total| {
-                        arrived += chunk as u64;
-                        let percent = percent(arrived, total);
-                        if percent != said || arrived == chunk as u64 {
-                            said = percent;
-                            let _ = UpdateProgress { percent }.emit(&app);
-                        }
-                    },
-                    || {},
-                )
-                .await
-                .map_err(|error| error.to_string())
+            let mut arrived = 0;
+            let progress = |chunk: usize, total| {
+                arrived += chunk as u64;
+                let step = UpdateStep::Downloading {
+                    percent: percent(arrived, total),
+                };
+                {
+                    let mut state = lock(&app);
+                    if state.download != download || state.step == step {
+                        return;
+                    }
+                    state.step = step;
+                }
+                changed(&app);
+            };
+            update.download(progress, || {}).await
         })
     };
     let stop = task.inner().abort_handle();
-    updates.found.lock().expect("updates lock").stop = Some(Box::new(move || stop.abort()));
+    {
+        let mut state = lock(app);
+        if state.download == download {
+            state.stop = Some(Box::new(move || stop.abort()));
+        } else {
+            stop.abort();
+        }
+    }
     // Stopped, the task ends with an error of its own.
-    match task.await.ok() {
-        Some(Ok(bytes)) if updates.wanted(download) => {
-            let app = app.clone();
-            let then = app.clone();
-            crate::quitting::request_then(&app, move || {
-                put_in_place(then, &update, &bytes, download);
-            });
-            Ok(true)
+    let Ok(result) = task.await else { return };
+    let ready = result.is_ok();
+    {
+        let mut state = lock(app);
+        if state.download != download {
+            return;
         }
-        Some(Err(error)) if updates.wanted(download) => {
-            updates.end(download);
-            changed(app);
-            Err(error)
+        state.stop = None;
+        state.step = match result {
+            Ok(package) => {
+                state.package = Some(package);
+                UpdateStep::Ready { unsaved: false }
+            }
+            Err(error) => {
+                eprintln!("Downloading the update failed: {error}");
+                UpdateStep::DownloadFailed {
+                    problem: problem(&error),
+                }
+            }
+        };
+    }
+    if ready {
+        // Until it's installed, the next launch offers it again.
+        change_settings(app, |settings| settings.update_unfinished = true);
+    }
+    changed(app);
+}
+
+/// Stops a download, and goes back to offering the update.
+pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
+    {
+        let mut state = lock(app);
+        if !matches!(state.step, UpdateStep::Downloading { .. }) {
+            return;
         }
-        _ => Ok(false),
+        state.download += 1;
+        if let Some(stop) = state.stop.take() {
+            stop();
+        }
+        state.step = UpdateStep::Available;
+    }
+    changed(app);
+}
+
+/// Restart now: once the UI has saved what's waiting, installs the update
+/// and starts the new version. Refused while something is under way.
+pub fn restart<R: Runtime>(app: &AppHandle<R>) {
+    let saved = {
+        let mut state = lock(app);
+        if !matches!(state.step, UpdateStep::Ready { .. }) || state.busy().is_some() {
+            return;
+        }
+        let (answer, saved) = channel();
+        state.saved = Some(answer);
+        state.step = UpdateStep::Restarting;
+        saved
+    };
+    changed(app);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let _ = UpdateSaveRequested.emit(&app);
+        let saved = saved.recv_timeout(SAVE_LIMIT).unwrap_or(false);
+        let ready = {
+            let mut state = lock(&app);
+            state.saved = None;
+            // Something may have started meanwhile.
+            if saved && state.busy().is_none() {
+                state.update.clone().zip(state.package.take())
+            } else {
+                state.step = UpdateStep::Ready { unsaved: !saved };
+                None
+            }
+        };
+        if let Some((update, package)) = ready {
+            put_in_place(&app, &update, &package);
+        }
+        changed(&app);
+    });
+}
+
+/// The UI's answer to [`UpdateSaveRequested`].
+pub fn saved<R: Runtime>(app: &AppHandle<R>, saved: bool) {
+    if let Some(answer) = lock(app).saved.take() {
+        let _ = answer.send(saved);
     }
 }
 
-/// Stops a download. Once the update is being put in place, it's too late.
-pub fn cancel<R: Runtime>(app: &AppHandle<R>) {
-    {
-        let updates = app.state::<Updates>();
-        let mut found = updates.found.lock().expect("updates lock");
-        updates.download.fetch_add(1, Ordering::SeqCst);
-        if let Some(stop) = found.stop.take() {
-            stop();
+/// Installs the verified update. On Windows this ends the program, and the
+/// installer starts the new version; on macOS the app is replaced, and then
+/// starts again. If it can't be, Seura carries on.
+fn put_in_place<R: Runtime>(app: &AppHandle<R>, update: &Update, package: &[u8]) {
+    change_settings(app, |settings| settings.update_unfinished = false);
+    match update.install(package) {
+        #[cfg(target_os = "macos")]
+        Ok(()) => crate::quitting::restart(app),
+        // The program has ended by now.
+        #[cfg(not(target_os = "macos"))]
+        Ok(()) => {}
+        Err(error) => {
+            eprintln!("Installing the update failed: {error}");
+            change_settings(app, |settings| settings.update_unfinished = true);
+            lock(app).step = UpdateStep::InstallFailed {
+                problem: problem(&error),
+            };
         }
-        found.installing = false;
     }
-    changed(app);
+}
+
+/// The release notes of the version found, from the version alone, so the
+/// manifest can't send anyone elsewhere.
+pub fn release_notes<R: Runtime>(app: &AppHandle<R>) -> Option<String> {
+    let state = lock(app);
+    Some(release_address(&state.update.as_ref()?.version))
+}
+
+fn release_address(version: &str) -> String {
+    format!("https://github.com/seura-photos/seura/releases/tag/v{version}")
 }
 
 fn percent(arrived: u64, total: Option<u64>) -> Option<u8> {
     let total = total.filter(|total| *total > 0)?;
     Some((arrived.min(total) * 100 / total) as u8)
-}
-
-/// Installs the verified update, once everything is saved. On Windows this
-/// ends the program, and the installer starts the new version; on macOS the
-/// app is replaced and then restarted. If it can't be, Seura carries on.
-fn put_in_place<R: Runtime>(app: AppHandle<R>, update: &Update, bytes: &[u8], download: u64) {
-    let updates = app.state::<Updates>();
-    if updates.wanted(download) {
-        match update.install(bytes) {
-            Ok(()) => {
-                app.request_restart();
-                return;
-            }
-            Err(error) => {
-                let _ = UpdateFailed {
-                    reason: error.to_string(),
-                }
-                .emit(&app);
-            }
-        }
-    }
-    crate::quitting::carry_on();
-    updates.end(download);
-    changed(&app);
 }
 
 /// Deletes the installers left in the temporary folder by updates that have
@@ -473,6 +757,72 @@ mod tests {
         // A clock that was wrong, or text that isn't a time.
         assert!(is_due(Some("2030-01-01T00:00:00Z"), now));
         assert!(is_due(Some("yesterday"), now));
+    }
+
+    #[test]
+    fn not_now_hides_one_version_for_a_week_set_4() {
+        let now = OffsetDateTime::parse("2026-12-25T12:00:00Z", &Rfc3339).unwrap();
+        let put_off = |version: &str, at: &str| {
+            let not_now = UpdateNotNow {
+                version: version.into(),
+                at: at.into(),
+            };
+            is_put_off(Some(&not_now), "0.6.1", now)
+        };
+        assert!(put_off("0.6.1", "2026-12-25T11:59:00Z"));
+        assert!(put_off("0.6.1", "2026-12-18T12:00:01Z"));
+        assert!(!put_off("0.6.1", "2026-12-18T12:00:00Z"));
+        // A newer version is offered at once.
+        assert!(!put_off("0.6.0", "2026-12-25T11:59:00Z"));
+        // A clock that was wrong, or text that isn't a time.
+        assert!(!put_off("0.6.1", "2030-01-01T00:00:00Z"));
+        assert!(!put_off("0.6.1", "yesterday"));
+        assert!(!is_put_off(None, "0.6.1", now));
+    }
+
+    #[test]
+    fn failures_are_told_apart_set_4() {
+        let unverified = Error::SignedVersionMismatch {
+            signed: "0.6.0".into(),
+            announced: "0.6.1".into(),
+        };
+        assert_eq!(problem(&unverified), UpdateProblem::Unverified);
+        assert_eq!(
+            problem(&Error::MissingSignedVersion),
+            UpdateProblem::Unverified
+        );
+        assert_eq!(problem(&Error::ReleaseNotFound), UpdateProblem::BadAnswer);
+        assert_eq!(
+            problem(&Error::Network("404".into())),
+            UpdateProblem::BadAnswer
+        );
+        let full = std::io::Error::other("the disk is full");
+        assert_eq!(
+            problem(&Error::Io(full)),
+            UpdateProblem::Other {
+                reason: "the disk is full".into()
+            }
+        );
+    }
+
+    #[test]
+    fn a_review_or_a_batch_holds_up_a_restart_set_4() {
+        let mut state = State::default();
+        assert_eq!(state.busy(), None);
+        state.batches = 1;
+        assert_eq!(state.busy(), Some(UpdateBusy::Batch));
+        state.exports = 1;
+        assert_eq!(state.busy(), Some(UpdateBusy::Export));
+        state.reviewing = true;
+        assert_eq!(state.busy(), Some(UpdateBusy::Review));
+    }
+
+    #[test]
+    fn release_notes_come_from_the_version_alone_set_4() {
+        assert_eq!(
+            release_address("0.6.1"),
+            "https://github.com/seura-photos/seura/releases/tag/v0.6.1"
+        );
     }
 
     #[test]

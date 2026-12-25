@@ -129,7 +129,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::check_for_updates,
             commands::install_update,
             commands::cancel_update,
-            commands::dismiss_update,
+            commands::put_off_update,
+            commands::restart_to_update,
+            commands::update_saved,
+            commands::open_release_notes,
+            commands::reviewing,
             commands::open_seura_folder,
             commands::move_cache,
             commands::clear_cache,
@@ -156,8 +160,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             quitting::QuitRequested,
             cache::CacheMoveProgress,
             updates::UpdateChanged,
-            updates::UpdateProgress,
-            updates::UpdateFailed
+            updates::UpdateSaveRequested
         ])
         // Nothing changed, as the preview draws the original (EDT-1).
         .constant(

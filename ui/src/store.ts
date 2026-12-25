@@ -144,6 +144,8 @@ export type State = {
   editorPreset: ((name: string) => Promise<unknown>) | null;
   /** The Editor's latest save, which can outlast leaving the Editor. */
   editorSaving: Promise<unknown>;
+  /** Counts the Editor's saves that failed. */
+  editorFailures: number;
   /** A one-line message about the last action, such as adding a folder. */
   notice: string | null;
   /** When the message was last set, in milliseconds since 1970. */
@@ -286,6 +288,9 @@ export type State = {
   showExported: () => Promise<void>;
   /** Saves what's waiting, then lets the app exit (EDT-11, #174). */
   quit: () => Promise<void>;
+  /** Saves what's waiting before an update, and says whether that worked:
+   * if not, Seura doesn't restart (SET-4). */
+  saveForUpdate: () => Promise<void>;
   /** The photos the photo commands act on: the one in the Editor or the
    * Viewer, or the selection. */
   chosenPhotos: () => number[];
@@ -638,6 +643,7 @@ export const useStore = create<State>()((set, get) => ({
   editorPaste: null,
   editorPreset: null,
   editorSaving: Promise.resolve(),
+  editorFailures: 0,
   notice: null,
   noticeAt: 0,
   explained: null,
@@ -1370,6 +1376,15 @@ export const useStore = create<State>()((set, get) => ({
     // A save that fails has said so, and doesn't keep the app open.
     await Promise.allSettled([editorFlush?.(), editorSaving]);
     await commands.finishQuit();
+  },
+
+  async saveForUpdate() {
+    // Only this save counts; one that failed before has said so.
+    const { editorFlush, editorSaving, editorFailures } = get();
+    const saves = await Promise.allSettled([editorFlush?.(), editorSaving]);
+    await commands.updateSaved(
+      saves.every((save) => save.status === "fulfilled") && get().editorFailures === editorFailures,
+    );
   },
 
   async openPicker(ids, anchor) {

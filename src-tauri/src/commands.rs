@@ -532,6 +532,7 @@ pub fn download_ahead(app: AppHandle, ids: Vec<u32>) {
 #[tauri::command]
 #[specta::specta]
 pub async fn download_photos(app: AppHandle, ids: Vec<u32>) -> Result<EnhanceReport, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
         app.state::<Library>().download_photos(&app, &ids)
@@ -960,6 +961,7 @@ pub async fn change_photos(
     ids: Vec<u32>,
     change: PhotoChange,
 ) -> Result<ChangeResult, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
         let change = match change {
@@ -1038,6 +1040,7 @@ pub fn enhancing(app: AppHandle, ids: Vec<u32>) -> Enhancing {
 #[tauri::command]
 #[specta::specta]
 pub async fn enhance_downloading(app: AppHandle, ids: Vec<u32>) -> Result<EnhanceReport, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
         app.state::<Library>().enhance_downloading(&app, &ids)
@@ -1134,6 +1137,7 @@ pub async fn paste_edits(
     ids: Vec<u32>,
     choices: PasteChoices,
 ) -> Result<PasteResult, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
         let (report, kept_geometry) = app
@@ -1183,6 +1187,7 @@ pub async fn apply_preset(
     ids: Vec<u32>,
     name: String,
 ) -> Result<PresetApplied, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let (copied, groups) = match app.state::<Presets>().load(&name) {
             Ok(loaded) => loaded,
@@ -1408,6 +1413,7 @@ pub async fn start_over(
     let kept_in = crate::locations::seura_folder(&app)
         .map_err(|error| error.to_string())?
         .join(seura_library::UNREADABLE_FOLDER);
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let offset = time::UtcOffset::from_whole_seconds(utc_offset_minutes.saturating_mul(60))
             .unwrap_or(time::UtcOffset::UTC);
@@ -1569,6 +1575,7 @@ impl From<seura_library::UndoReport> for HistoryStep {
 #[tauri::command]
 #[specta::specta]
 pub async fn undo(app: AppHandle) -> Result<Option<HistoryStep>, String> {
+    let _under_way = crate::updates::batch_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Library>().undo(&app).map(HistoryStep::from)
     })
@@ -1580,6 +1587,7 @@ pub async fn undo(app: AppHandle) -> Result<Option<HistoryStep>, String> {
 #[tauri::command]
 #[specta::specta]
 pub async fn redo(app: AppHandle) -> Result<Option<HistoryStep>, String> {
+    let _under_way = crate::updates::batch_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<Library>().redo(&app).map(HistoryStep::from)
     })
@@ -1759,6 +1767,7 @@ pub struct DeleteResult {
 #[tauri::command]
 #[specta::specta]
 pub async fn delete_photos(app: AppHandle, ids: Vec<u32>) -> Result<DeleteResult, String> {
+    let _under_way = (ids.len() > 1).then(|| crate::updates::batch_under_way(&app));
     tauri::async_runtime::spawn_blocking(move || {
         let library = app.state::<Library>();
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
@@ -2524,6 +2533,7 @@ pub async fn export_photos(
     ids: Vec<u32>,
     choices: ExportChoices,
 ) -> Result<ExportReport, String> {
+    let _under_way = crate::updates::export_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || {
         let ids: Vec<PhotoId> = ids.into_iter().map(PhotoId::new).collect();
         app.state::<Exporting>().run(&app, &ids, &choices)
@@ -2803,29 +2813,58 @@ pub fn update_status(app: AppHandle) -> UpdateStatus {
 /// Check now (SET-4): asks the website for the newest version.
 #[tauri::command]
 #[specta::specta]
-pub async fn check_for_updates(app: AppHandle) -> Result<UpdateStatus, String> {
-    crate::updates::check(&app).await
+pub async fn check_for_updates(app: AppHandle) {
+    crate::updates::check(&app, true).await;
 }
 
-/// Installs the version found: downloads and verifies it, saves what's
-/// waiting, and restarts. False if it was cancelled.
+/// Downloads and verifies the version found; the status says how it goes.
 #[tauri::command]
 #[specta::specta]
-pub async fn install_update(app: AppHandle) -> Result<bool, String> {
-    crate::updates::install(&app).await
+pub async fn install_update(app: AppHandle) {
+    crate::updates::install(&app).await;
 }
 
+/// Stops the update's download.
 #[tauri::command]
 #[specta::specta]
 pub fn cancel_update(app: AppHandle) {
     crate::updates::cancel(&app);
 }
 
-/// Not now: the notice goes until the next launch.
+/// Not now, or Later once the update is ready.
 #[tauri::command]
 #[specta::specta]
-pub fn dismiss_update(app: AppHandle) {
-    crate::updates::dismiss(&app);
+pub fn put_off_update(app: AppHandle) {
+    crate::updates::put_off(&app);
+}
+
+/// Restart now: saves what's waiting, installs the update, and starts it.
+#[tauri::command]
+#[specta::specta]
+pub fn restart_to_update(app: AppHandle) {
+    crate::updates::restart(&app);
+}
+
+/// Whether the UI could save what was waiting before the update.
+#[tauri::command]
+#[specta::specta]
+pub fn update_saved(app: AppHandle, saved: bool) {
+    crate::updates::saved(&app, saved);
+}
+
+/// What's new: the release notes of the version found, in the browser.
+#[tauri::command]
+#[specta::specta]
+pub fn open_release_notes(app: AppHandle) -> Result<(), String> {
+    let address = crate::updates::release_notes(&app).ok_or("there's no update")?;
+    tauri_plugin_opener::open_url(address, None::<&str>).map_err(|error| error.to_string())
+}
+
+/// Whether a review is open, which an update waits for (SET-4).
+#[tauri::command]
+#[specta::specta]
+pub fn reviewing(app: AppHandle, on: bool) {
+    crate::updates::reviewing(&app, on);
 }
 
 /// Opens Seura's own folder in Explorer or Finder, from Settings (SET-2).
@@ -2845,6 +2884,7 @@ pub async fn move_cache(app: AppHandle) -> Result<Option<crate::cache::CacheMove
     let Some(picked) = pick_folder(&app).await? else {
         return Ok(None);
     };
+    let _under_way = crate::updates::batch_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || crate::cache::move_to(&app, &picked).map(Some))
         .await
         .map_err(|error| error.to_string())?
@@ -2854,6 +2894,7 @@ pub async fn move_cache(app: AppHandle) -> Result<Option<crate::cache::CacheMove
 #[tauri::command]
 #[specta::specta]
 pub async fn clear_cache(app: AppHandle) -> Result<(), String> {
+    let _under_way = crate::updates::batch_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || crate::cache::clear(&app))
         .await
         .map_err(|error| error.to_string())?
@@ -2879,6 +2920,7 @@ pub async fn clean_up(
     place: CleanupWhere,
     choices: CleanupChoices,
 ) -> Result<CleanupDone, String> {
+    let _under_way = crate::updates::batch_under_way(&app);
     tauri::async_runtime::spawn_blocking(move || crate::cleanup::run(&app, &place, choices))
         .await
         .map_err(|error| error.to_string())?

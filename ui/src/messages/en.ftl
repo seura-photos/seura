@@ -687,6 +687,46 @@ settings-open-folder = Open folder
 settings-export = Export defaults
 settings-export-note = What the Export dialog starts with. It also remembers what you choose there.
 settings-updates = Updates
+
+## An available update (SET-4), in the Library's sidebar and in Settings.
+
+update-notice = Update
+update-available = Seura Photos { $version } is available.
+update-available-short = Seura Photos { $version } is available
+update-whats-new = What's new
+update-install = Install
+update-not-now = Not now
+update-downloading = Downloading Seura Photos { $version }…
+update-downloading-percent = Downloading Seura Photos { $version }… { $percent }
+update-percent = { $percent }%
+update-cancel = Cancel
+update-ready = Seura Photos { $version } is ready. Seura will close and open again.
+update-restart = Restart now
+update-later = Later
+update-after-review = After the review finishes
+update-after-export = After the export finishes
+update-after-batch = After the changes to your photos finish
+update-unsaved = Seura didn't restart, because your last change couldn't be saved.
+update-download-failed = Couldn't download Seura Photos { $version }: { $reason }.
+update-unverified = The download couldn't be verified, so it wasn't installed.
+update-install-failed = Couldn't install Seura Photos { $version }: { $reason }.
+update-try-again = Try again
+update-from-website = Get it from the website
+update-problem-offline = there's no internet connection
+update-problem-no-answer = the server didn't answer
+update-problem-bad-answer = the server gave an answer Seura can't use
+update-problem-unverified = it couldn't be verified
+update-check-now = Check now
+update-checking = Checking…
+update-check-failed = Couldn't check: { $reason }
+update-not-checked = Not checked yet
+update-latest = You have the latest version. { $last }
+update-checked-today = Last checked today at { $time }
+update-checked-yesterday = Last checked yesterday at { $time }
+update-checked = Last checked { $when }
+
+## Settings, when something fails.
+
 settings-failed = That setting couldn't be saved: { $reason }
 settings-load-failed = Settings couldn't be shown: { $reason }
 settings-open-failed = The folder couldn't be opened: { $reason }

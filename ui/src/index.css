@@ -212,15 +212,102 @@ textarea {
   font-weight: 700;
 }
 
-.sidebar {
+/* The folders and tags, and an available update below them (INT-6). */
+.sidebar-column {
   grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--color-panel);
+  border-right: 1px solid var(--color-border);
+}
+
+.sidebar {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   /* A row the focus scrolls to isn't left under the sticky heading. */
   scroll-padding: 3.5rem 0 0.25rem;
   /* No top padding: the sticky heading carries it. */
   padding: 0 0.625rem 1rem;
-  background: var(--color-panel);
-  border-right: 1px solid var(--color-border);
+}
+
+/* An available update (SET-4): quiet, with only a line above it. */
+.update-notice {
+  flex: none;
+  box-sizing: border-box;
+  max-height: 50%;
+  padding: 0.75rem 1rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--color-border);
+}
+
+/* Each part is as big as its largest usual state, drawn invisibly in the same
+   cell, so nothing moves between states (INT-7). */
+.update-room {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.4;
+}
+
+.update-room > * {
+  grid-area: 1 / 1;
+}
+
+.update-room > p.update-text {
+  /* Fills the room, and scrolls rather than adding to it. */
+  height: 0;
+  min-height: 100%;
+  margin: 0;
+  overflow-y: auto;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.update-sizer,
+.update-sizer-row {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.update-sizer::before {
+  content: attr(data-text);
+}
+
+.update-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.5rem;
+}
+
+.update-notice .button {
+  padding: 0 0.625rem;
+}
+
+.update-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.update-link .icon {
+  width: 1em;
+  height: 1em;
+}
+
+.update-check {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.update-place {
+  margin-top: 0.5rem;
 }
 
 /* The divider between the sidebar and the grid (#74): the sidebar's 1 px
@@ -642,6 +729,7 @@ textarea {
 }
 
 .button:disabled,
+.button[aria-disabled="true"],
 .icon-button:disabled {
   opacity: 0.6;
   cursor: default;
@@ -651,7 +739,7 @@ textarea {
    overlay on the button's own background, so it works on surface, panel,
    or none; the primary and danger buttons take their own colors. Disabled
    buttons show neither, and the change is immediate. */
-.button:hover:not(:disabled),
+.button:hover:not(:disabled, [aria-disabled="true"]),
 .icon-button:hover:not(:disabled),
 .section-add:hover:not(:disabled),
 .more-button:hover,
@@ -659,7 +747,7 @@ textarea {
   background-image: linear-gradient(var(--color-hover-overlay), var(--color-hover-overlay));
 }
 
-.button:active:not(:disabled),
+.button:active:not(:disabled, [aria-disabled="true"]),
 .icon-button:active:not(:disabled),
 .section-add:active:not(:disabled),
 .more-button:active,

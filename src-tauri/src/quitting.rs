@@ -11,8 +11,7 @@
 
 use serde::Serialize;
 use specta::Type;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 use tauri::{AppHandle, Runtime};
@@ -28,32 +27,21 @@ pub struct QuitRequested;
 
 /// Set once the app may exit: the UI has saved, or the limit has passed.
 static FINISHING: AtomicBool = AtomicBool::new(false);
-/// Set while a quit is under way.
-static WAITING: AtomicBool = AtomicBool::new(false);
-/// Goes up when a quit is given up, so its limit no longer counts.
-static GIVEN_UP: AtomicU64 = AtomicU64::new(0);
-/// What to do once everything is saved, instead of exiting.
-static THEN: Mutex<Option<Box<dyn FnOnce() + Send>>> = Mutex::new(None);
 
-/// Saves what's waiting as a quit does, then calls `then`, on a thread of
-/// its own, instead of exiting: for an update, which ends the program itself
-/// (SET-4), or calls [`carry_on`]. If Seura is already quitting, it quits.
-pub fn request_then<R: Runtime>(app: &AppHandle<R>, then: impl FnOnce() + Send + 'static) {
-    if !WAITING.load(Ordering::SeqCst) {
-        *THEN.lock().expect("quit lock") = Some(Box::new(then));
-    }
+/// Set to start again instead of only exiting.
+static RESTARTING: AtomicBool = AtomicBool::new(false);
+
+/// Quits, saving what's waiting first, and starts again: for macOS, where
+/// an update replaces the app while it runs (SET-4).
+#[cfg(target_os = "macos")]
+pub fn restart<R: Runtime>(app: &AppHandle<R>) {
+    RESTARTING.store(true, Ordering::SeqCst);
     request(app);
-}
-
-/// Gives up a quit that [`request_then`] began: Seura stays open.
-pub fn carry_on() {
-    GIVEN_UP.fetch_add(1, Ordering::SeqCst);
-    FINISHING.store(false, Ordering::SeqCst);
-    WAITING.store(false, Ordering::SeqCst);
 }
 
 /// Starts quitting. Asking again while waiting changes nothing.
 pub fn request<R: Runtime>(app: &AppHandle<R>) {
+    static WAITING: AtomicBool = AtomicBool::new(false);
     if WAITING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -62,21 +50,14 @@ pub fn request<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     let app = app.clone();
-    let given_up = GIVEN_UP.load(Ordering::SeqCst);
     thread::spawn(move || {
         thread::sleep(LIMIT);
-        if GIVEN_UP.load(Ordering::SeqCst) == given_up {
-            finish(&app);
-        }
+        finish(&app);
     });
 }
 
-/// Lets the app exit, once: when the UI has saved, or at the limit. An
-/// answer to a quit that has been given up does nothing.
+/// Lets the app exit, once: when the UI has saved, or at the limit.
 pub fn finish<R: Runtime>(app: &AppHandle<R>) {
-    if !WAITING.load(Ordering::SeqCst) {
-        return;
-    }
     if FINISHING.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -87,11 +68,11 @@ pub fn finish<R: Runtime>(app: &AppHandle<R>) {
         mac::reply(app);
         return;
     }
-    if let Some(then) = THEN.lock().expect("quit lock").take() {
-        thread::spawn(then);
-        return;
+    if RESTARTING.load(Ordering::SeqCst) {
+        app.request_restart();
+    } else {
+        app.exit(0);
     }
-    app.exit(0);
 }
 
 #[cfg(target_os = "macos")]

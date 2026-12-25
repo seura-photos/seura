@@ -45,6 +45,7 @@ import { tagPathTo } from "./tagRows";
 import { t } from "./messages";
 import { ConfirmRemove, FolderMenu } from "./RemoveFolder";
 import { SidebarDivider } from "./SidebarDivider";
+import { UpdateNotice } from "./Updates";
 import { anchorOf, DEFAULT_THUMBNAIL_SIZE, filterCount, useStore } from "./store";
 
 /** Where the tag picker sits: beside the last selected photo on screen,
@@ -128,7 +129,7 @@ export function Library({ inert = false }: { inert?: boolean }) {
   const filters = useStore((state) => filterCount(state.filter));
   const filtered = filters > 0;
   const sidebarWidth = useStore((state) => state.sidebarWidth);
-  const sidebar = useRef<HTMLElement>(null);
+  const sidebar = useRef<HTMLDivElement>(null);
   const clearFilters = useStore((state) => state.clearFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const searchBox = useRef<HTMLInputElement>(null);
@@ -311,38 +312,41 @@ export function Library({ inert = false }: { inert?: boolean }) {
         <MoreButton />
       </header>
 
-      <nav className="sidebar" ref={sidebar} aria-label={t("library-sidebar")}>
-        {/* Each section's heading stays in view while its tree scrolls, then
+      <div className="sidebar-column" ref={sidebar}>
+        <nav className="sidebar" aria-label={t("library-sidebar")}>
+          {/* Each section's heading stays in view while its tree scrolls, then
             goes with it, so the next section's heading takes its place. */}
-        <section className="sidebar-section" aria-label={t("library-folders")}>
-          <div className="sidebar-heading">
-            <div className="section-heading">
-              <h2 className="section-label">{t("library-folders")}</h2>
-              <CollapseAll disabled={!foldersOpen} onClick={collapseFolders} />
-              <button
-                type="button"
-                className="section-add"
-                aria-label={t("library-add-folder")}
-                title={t("library-add-folder")}
-                onClick={() => void addFolder()}
-              >
-                <Plus className="icon" aria-hidden />
-              </button>
+          <section className="sidebar-section" aria-label={t("library-folders")}>
+            <div className="sidebar-heading">
+              <div className="section-heading">
+                <h2 className="section-label">{t("library-folders")}</h2>
+                <CollapseAll disabled={!foldersOpen} onClick={collapseFolders} />
+                <button
+                  type="button"
+                  className="section-add"
+                  aria-label={t("library-add-folder")}
+                  title={t("library-add-folder")}
+                  onClick={() => void addFolder()}
+                >
+                  <Plus className="icon" aria-hidden />
+                </button>
+              </div>
             </div>
-          </div>
-          <FolderTree onMenu={openMenu} />
-        </section>
-        {/* TAGS, below FOLDERS (wireframes, "Shared structure"). */}
-        <section className="sidebar-section" aria-label={t("library-tags")}>
-          <div className="sidebar-heading">
-            <div className="section-heading">
-              <h2 className="section-label">{t("library-tags")}</h2>
-              <CollapseAll disabled={!tagsOpen} onClick={collapseTags} />
+            <FolderTree onMenu={openMenu} />
+          </section>
+          {/* TAGS, below FOLDERS (wireframes, "Shared structure"). */}
+          <section className="sidebar-section" aria-label={t("library-tags")}>
+            <div className="sidebar-heading">
+              <div className="section-heading">
+                <h2 className="section-label">{t("library-tags")}</h2>
+                <CollapseAll disabled={!tagsOpen} onClick={collapseTags} />
+              </div>
             </div>
-          </div>
-          <TagTree />
-        </section>
-      </nav>
+            <TagTree />
+          </section>
+        </nav>
+        <UpdateNotice />
+      </div>
       <SidebarDivider sidebar={sidebar} />
 
       <main className="main">

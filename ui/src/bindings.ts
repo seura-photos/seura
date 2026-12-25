@@ -443,15 +443,21 @@ export const commands = {
 	/**  What's known about updates, without asking anyone (SET-4). */
 	updateStatus: () => __TAURI_INVOKE<UpdateStatus>("update_status"),
 	/**  Check now (SET-4): asks the website for the newest version. */
-	checkForUpdates: () => typedError<UpdateStatus, string>(__TAURI_INVOKE("check_for_updates")),
-	/**
-	 *  Installs the version found: downloads and verifies it, saves what's
-	 *  waiting, and restarts. False if it was cancelled.
-	 */
-	installUpdate: () => typedError<boolean, string>(__TAURI_INVOKE("install_update")),
+	checkForUpdates: () => __TAURI_INVOKE<void>("check_for_updates"),
+	/**  Downloads and verifies the version found; the status says how it goes. */
+	installUpdate: () => __TAURI_INVOKE<void>("install_update"),
+	/**  Stops the update's download. */
 	cancelUpdate: () => __TAURI_INVOKE<void>("cancel_update"),
-	/**  Not now: the notice goes until the next launch. */
-	dismissUpdate: () => __TAURI_INVOKE<void>("dismiss_update"),
+	/**  Not now, or Later once the update is ready. */
+	putOffUpdate: () => __TAURI_INVOKE<void>("put_off_update"),
+	/**  Restart now: saves what's waiting, installs the update, and starts it. */
+	restartToUpdate: () => __TAURI_INVOKE<void>("restart_to_update"),
+	/**  Whether the UI could save what was waiting before the update. */
+	updateSaved: (saved: boolean) => __TAURI_INVOKE<void>("update_saved", { saved }),
+	/**  What's new: the release notes of the version found, in the browser. */
+	openReleaseNotes: () => typedError<null, string>(__TAURI_INVOKE("open_release_notes")),
+	/**  Whether a review is open, which an update waits for (SET-4). */
+	reviewing: (on: boolean) => __TAURI_INVOKE<void>("reviewing", { on }),
 	/**  Opens Seura's own folder in Explorer or Finder, from Settings (SET-2). */
 	openSeuraFolder: () => typedError<null, string>(__TAURI_INVOKE("open_seura_folder")),
 	/**
@@ -512,8 +518,7 @@ export const events = {
 	scanProgress: makeEvent<ScanProgress>("scan-progress"),
 	thumbnailsReady: makeEvent<ThumbnailsReady>("thumbnails-ready"),
 	updateChanged: makeEvent<UpdateChanged>("update-changed"),
-	updateFailed: makeEvent<UpdateFailed>("update-failed"),
-	updateProgress: makeEvent<UpdateProgress>("update-progress"),
+	updateSaveRequested: makeEvent<UpdateSaveRequested>("update-save-requested"),
 };
 
 /* Constants */
@@ -528,11 +533,6 @@ export type AddFolderResult =
 { kind: "alreadyIncluded"; folder: string } | 
 /**  Added, replacing these library folders inside it. */
 { kind: "absorbed"; folders: string[] };
-
-/**  A newer version the user can install. */
-export type AvailableUpdate = {
-	version: string,
-};
 
 /**
  *  How far a move has got: thumbnails copied, out of all of them, and
@@ -1536,33 +1536,63 @@ export type ThumbnailsReady = ThumbnailReady[];
  */
 export type Turn = "left" | "right" | "horizontal" | "vertical";
 
-/**  The status changed: a version was found, put off, or began installing. */
+/**  What's under way, the first that applies. */
+export type UpdateBusy = "review" | "export" | "batch";
+
+/**  The status changed. */
 export type UpdateChanged = {
 	status: UpdateStatus,
 };
 
-/**  The update couldn't be installed after the download, and Seura carries on. */
-export type UpdateFailed = {
-	reason: string,
-};
+/**  Why something about an update failed. */
+export type UpdateProblem = 
+/**  The website's name couldn't be looked up. */
+{ kind: "offline" } | 
+/**  No answer, or it stopped part way. */
+{ kind: "noAnswer" } | 
+/**  An answer Seura can't use. */
+{ kind: "badAnswer" } | 
+/**  The download isn't signed as it should be. */
+{ kind: "unverified" } | { kind: "other"; reason: string };
 
 /**
- *  How much of the update has arrived, in percent; none if the server didn't
- *  say how big it is.
+ *  Restart now was chosen: the UI saves what's waiting and answers with
+ *  `update_saved`.
  */
-export type UpdateProgress = {
-	percent: number | null,
-};
+export type UpdateSaveRequested = null;
 
-/**  What the UI shows about updates. */
+/**
+ *  What the UI shows about updates: one state for the Library's notice and
+ *  Settings, which is a window of its own on macOS.
+ */
 export type UpdateStatus = {
 	/**  When a check last got an answer, as RFC 3339 in UTC. */
 	lastChecked: string | null,
-	available: AvailableUpdate | null,
-	/**  The user chose Not now: only Settings offers it until the next launch. */
-	dismissed: boolean,
-	installing: boolean,
+	checking: boolean,
+	/**  Why the last Check now failed. A check at launch says nothing. */
+	checkProblem: UpdateProblem | null,
+	/**  A check since Seura started found nothing newer. */
+	upToDate: boolean,
+	/**  The newer version found. */
+	version: string | null,
+	step: UpdateStep,
+	/**  The user chose Not now or Later: only Settings offers it. */
+	hidden: boolean,
+	/**  What Restart now has to wait for. */
+	busy: UpdateBusy | null,
 };
+
+/**  How far the update found has got. */
+export type UpdateStep = { kind: "available" } | 
+/**  In percent; none if the server didn't say how big it is. */
+{ kind: "downloading"; percent: number | null } | 
+/**
+ *  Downloaded and verified. `unsaved` if restarting stopped because an
+ *  edit couldn't be saved.
+ */
+{ kind: "ready"; unsaved: boolean } | 
+/**  Saving what's waiting, then installing. */
+{ kind: "restarting" } | { kind: "downloadFailed"; problem: UpdateProblem } | { kind: "installFailed"; problem: UpdateProblem };
 
 /**  The grid's order and size (BRW-2, BRW-3), from the settings. */
 export type ViewSettings = {

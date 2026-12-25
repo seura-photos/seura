@@ -13,6 +13,7 @@ import { formatBytes } from "./format";
 import { t } from "./messages";
 import { ConfirmRemove } from "./RemoveFolder";
 import { useStore } from "./store";
+import { UpdateSettings } from "./Updates";
 
 /** How long the export choices wait for changes to pause before saving, so
  * dragging the quality slider writes the settings file once. */
@@ -284,6 +285,7 @@ function SettingsPageView() {
           />
           {t("welcome-check-updates")}
         </label>
+        <UpdateSettings />
       </section>
 
       <p className="settings-message" role="status">

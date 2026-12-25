@@ -27,6 +27,8 @@ const mocks = vi.hoisted(() => {
       scanProgress: event("scanProgress"),
       quitRequested: event("quitRequested"),
       deletionExplained: event("deletionExplained"),
+      updateChanged: event("updateChanged"),
+      updateSaveRequested: event("updateSaveRequested"),
     },
     newPhotos,
     dismissNewPhotos,
@@ -77,6 +79,8 @@ vi.mock("./preview", async () => ({
 
 vi.mock("./bindings", () => ({
   commands: {
+    updateStatus: () => Promise.resolve(null),
+    reviewing: vi.fn(() => Promise.resolve()),
     viewPhoto: vi.fn(),
     viewRegion: vi.fn(),
     closeViewer: vi.fn(() => Promise.resolve(null)),

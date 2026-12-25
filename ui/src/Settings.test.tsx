@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   openSeuraFolder: vi.fn(),
   moveCache: vi.fn(),
   clearCache: vi.fn(),
+  updateStatus: vi.fn(() => Promise.resolve(null)),
   // The page's listener for a move's progress.
   moveProgress: null as
     ((event: { payload: { folder: string; done: number; total: number } }) => void) | null,
@@ -25,6 +26,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("./bindings", () => ({
   commands: mocks,
   events: {
+    updateChanged: { listen: () => Promise.resolve(() => {}) },
     libraryChanged: { listen: () => Promise.resolve(() => {}) },
     cacheMoveProgress: {
       listen: (

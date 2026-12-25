@@ -24,6 +24,15 @@ pub const DEFAULT_THUMBNAIL_SIZE: u32 = 160;
 /// `sidebarMax` tokens (#74; wireframes, "Resizable sidebar").
 pub const SIDEBAR_WIDTHS: (u32, u32) = (180, 400);
 
+/// Not now, for an update (SET-4).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateNotNow {
+    pub version: String,
+    /// As RFC 3339 in UTC.
+    pub at: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -44,6 +53,13 @@ pub struct Settings {
     /// When a check last got an answer, as RFC 3339 in UTC (SET-4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_update_check: Option<String>,
+    /// The version the user chose Not now for, and when (SET-4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_not_now: Option<UpdateNotNow>,
+    /// An update was downloaded but not installed, so the next launch checks
+    /// again even on the same day (SET-4).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub update_unfinished: bool,
     /// The Export dialog's last folder and choices (EXP-1, EXP-2).
     pub export: ExportSettings,
     /// The cloud services, by name, whose deletion notice has been explained:
@@ -131,6 +147,8 @@ impl Default for Settings {
             sort: Sort::default(),
             check_for_updates: true,
             last_update_check: None,
+            update_not_now: None,
+            update_unfinished: false,
             export: ExportSettings::default(),
             explained_services: Vec::new(),
             leftover_caches: Vec::new(),
