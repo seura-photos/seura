@@ -81,6 +81,10 @@ rfd = "0.17.2"
 # functions only. The plugin isn't registered, so the UI gets no new access
 # (decision 0009).
 tauri-plugin-opener = { version = "=2.7.0", default-features = false }
+# Updates (SET-4): checking, verifying and installing them, from Rust. The
+# plugin is registered, for its configuration, but the UI is granted none of
+# its commands (decision 0009).
+tauri-plugin-updater = "2.14.1"
 # Windows only: WIC, for HEIC with Microsoft's extensions (decision 0014),
 # the system thumbnails of cloud-only photos, and drive types (BRW-9).
 windows = "0.62.2"

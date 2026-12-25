@@ -440,6 +440,18 @@ export const commands = {
 	setExportDefaults: (choices: ExportChoices) => typedError<null, string>(__TAURI_INVOKE("set_export_defaults", { choices })),
 	/**  Turns update checks on or off, from Settings (SET-2, SET-4). */
 	setCheckForUpdates: (on: boolean) => typedError<null, string>(__TAURI_INVOKE("set_check_for_updates", { on })),
+	/**  What's known about updates, without asking anyone (SET-4). */
+	updateStatus: () => __TAURI_INVOKE<UpdateStatus>("update_status"),
+	/**  Check now (SET-4): asks the website for the newest version. */
+	checkForUpdates: () => typedError<UpdateStatus, string>(__TAURI_INVOKE("check_for_updates")),
+	/**
+	 *  Installs the version found: downloads and verifies it, saves what's
+	 *  waiting, and restarts. False if it was cancelled.
+	 */
+	installUpdate: () => typedError<boolean, string>(__TAURI_INVOKE("install_update")),
+	cancelUpdate: () => __TAURI_INVOKE<void>("cancel_update"),
+	/**  Not now: the notice goes until the next launch. */
+	dismissUpdate: () => __TAURI_INVOKE<void>("dismiss_update"),
 	/**  Opens Seura's own folder in Explorer or Finder, from Settings (SET-2). */
 	openSeuraFolder: () => typedError<null, string>(__TAURI_INVOKE("open_seura_folder")),
 	/**
@@ -499,6 +511,9 @@ export const events = {
 	quitRequested: makeEvent<QuitRequested>("quit-requested"),
 	scanProgress: makeEvent<ScanProgress>("scan-progress"),
 	thumbnailsReady: makeEvent<ThumbnailsReady>("thumbnails-ready"),
+	updateChanged: makeEvent<UpdateChanged>("update-changed"),
+	updateFailed: makeEvent<UpdateFailed>("update-failed"),
+	updateProgress: makeEvent<UpdateProgress>("update-progress"),
 };
 
 /* Constants */
@@ -513,6 +528,11 @@ export type AddFolderResult =
 { kind: "alreadyIncluded"; folder: string } | 
 /**  Added, replacing these library folders inside it. */
 { kind: "absorbed"; folders: string[] };
+
+/**  A newer version the user can install. */
+export type AvailableUpdate = {
+	version: string,
+};
 
 /**
  *  How far a move has got: thumbnails copied, out of all of them, and
@@ -1515,6 +1535,34 @@ export type ThumbnailsReady = ThumbnailReady[];
  *  photo is seen.
  */
 export type Turn = "left" | "right" | "horizontal" | "vertical";
+
+/**  The status changed: a version was found, put off, or began installing. */
+export type UpdateChanged = {
+	status: UpdateStatus,
+};
+
+/**  The update couldn't be installed after the download, and Seura carries on. */
+export type UpdateFailed = {
+	reason: string,
+};
+
+/**
+ *  How much of the update has arrived, in percent; none if the server didn't
+ *  say how big it is.
+ */
+export type UpdateProgress = {
+	percent: number | null,
+};
+
+/**  What the UI shows about updates. */
+export type UpdateStatus = {
+	/**  When a check last got an answer, as RFC 3339 in UTC. */
+	lastChecked: string | null,
+	available: AvailableUpdate | null,
+	/**  The user chose Not now: only Settings offers it until the next launch. */
+	dismissed: boolean,
+	installing: boolean,
+};
 
 /**  The grid's order and size (BRW-2, BRW-3), from the settings. */
 export type ViewSettings = {

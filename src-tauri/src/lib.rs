@@ -1,5 +1,5 @@
 //! The Seura Photos app shell: window, commands, events, the `seura://`
-//! protocol, and (later) the updater (technical design, section 1).
+//! protocol, and the updater (technical design, section 1).
 //!
 //! The web UI reaches the core only through the commands registered in
 //! [`specta_builder`]; their TypeScript bindings are generated into
@@ -30,6 +30,7 @@ mod shader_cache;
 mod synced;
 #[cfg(any(target_os = "windows", test))]
 mod uninstalling;
+mod updates;
 mod viewer;
 mod welcome;
 
@@ -124,6 +125,11 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::cache_size,
             commands::set_export_defaults,
             commands::set_check_for_updates,
+            commands::update_status,
+            commands::check_for_updates,
+            commands::install_update,
+            commands::cancel_update,
+            commands::dismiss_update,
             commands::open_seura_folder,
             commands::move_cache,
             commands::clear_cache,
@@ -148,7 +154,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             presets::PresetsChanged,
             synced::DeletionExplained,
             quitting::QuitRequested,
-            cache::CacheMoveProgress
+            cache::CacheMoveProgress,
+            updates::UpdateChanged,
+            updates::UpdateProgress,
+            updates::UpdateFailed
         ])
         // Nothing changed, as the preview draws the original (EDT-1).
         .constant(
@@ -176,7 +185,9 @@ pub fn run() {
     measure::start();
     let builder = specta_builder();
 
-    let app = tauri::Builder::default();
+    // Only its Rust functions: the UI is granted none of its commands
+    // (decision 0009).
+    let app = tauri::Builder::default().plugin(tauri_plugin_updater::Builder::new().build());
     #[cfg(target_os = "macos")]
     let app = app.menu(menu::build);
     app.on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
@@ -221,9 +232,9 @@ pub fn run() {
                 &settings.settings.library_folders,
             ));
             app.manage(AppSettings(Mutex::new(settings)));
-            app.manage(welcome::Welcome::new(
-                origin == locations::Origin::FirstRun || welcome::forced(),
-            ));
+            let first_run = origin == locations::Origin::FirstRun || welcome::forced();
+            app.manage(welcome::Welcome::new(first_run));
+            app.manage(updates::Updates::default());
             app.manage(editor::Editor::default());
             app.manage(exporting::Exporting::default());
             app.manage(viewer::Viewer::default());
@@ -269,6 +280,10 @@ pub fn run() {
                 }
             });
             create_main_window(app, &seura, &cache)?;
+            // On the first run, Welcome asks first (SET-4).
+            if !first_run {
+                updates::at_launch(app.handle());
+            }
             Ok(())
         })
         .build(context())

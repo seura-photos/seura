@@ -32,6 +32,7 @@ seura-render = { workspace = true }
 time = { workspace = true }
 rfd = { workspace = true }
 tauri-plugin-opener = { workspace = true }
+tauri-plugin-updater = { workspace = true }
 fluent-bundle = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]

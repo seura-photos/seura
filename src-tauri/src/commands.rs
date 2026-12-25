@@ -18,6 +18,7 @@ use crate::editor::{ChangeDetail, EditSteps, Editor};
 use crate::exporting::{ExportChoices, ExportReport, ExportStart, Exporting};
 use crate::library::{AppSettings, CopiedResult, EnhanceReport, Library, LibraryChanged};
 use crate::presets::{PresetOutcome, PresetProblem, PresetSummary, Presets};
+use crate::updates::UpdateStatus;
 use crate::viewer::{Viewer, Wanted};
 use crate::welcome;
 use seura_edit::{Amount, CoreOperation, Strength, Vignette, WhiteBalance};
@@ -2600,13 +2601,15 @@ pub struct DevOptions {
 }
 
 /// The developer switches that change the app's behavior.
-const SWITCHES: [&str; 6] = [
+const SWITCHES: [&str; 8] = [
     "SEURA_HEIF_DECODER",
     "SEURA_PREVIEW",
     crate::locale::LOCALE_SWITCH,
     welcome::WELCOME_SWITCH,
     crate::locations::DATA_SWITCH,
     crate::measure::MEASURE_SWITCH,
+    crate::updates::MANIFEST_SWITCH,
+    crate::updates::KEY_SWITCH,
 ];
 
 /// The switches that are set, as `NAME=value`.
@@ -2788,6 +2791,41 @@ pub fn set_export_defaults(app: AppHandle, choices: ExportChoices) -> Result<(),
 #[specta::specta]
 pub fn set_check_for_updates(app: AppHandle, on: bool) -> Result<(), String> {
     crate::settings_page::set_check_for_updates(&app, on)
+}
+
+/// What's known about updates, without asking anyone (SET-4).
+#[tauri::command]
+#[specta::specta]
+pub fn update_status(app: AppHandle) -> UpdateStatus {
+    crate::updates::status(&app)
+}
+
+/// Check now (SET-4): asks the website for the newest version.
+#[tauri::command]
+#[specta::specta]
+pub async fn check_for_updates(app: AppHandle) -> Result<UpdateStatus, String> {
+    crate::updates::check(&app).await
+}
+
+/// Installs the version found: downloads and verifies it, saves what's
+/// waiting, and restarts. False if it was cancelled.
+#[tauri::command]
+#[specta::specta]
+pub async fn install_update(app: AppHandle) -> Result<bool, String> {
+    crate::updates::install(&app).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_update(app: AppHandle) {
+    crate::updates::cancel(&app);
+}
+
+/// Not now: the notice goes until the next launch.
+#[tauri::command]
+#[specta::specta]
+pub fn dismiss_update(app: AppHandle) {
+    crate::updates::dismiss(&app);
 }
 
 /// Opens Seura's own folder in Explorer or Finder, from Settings (SET-2).

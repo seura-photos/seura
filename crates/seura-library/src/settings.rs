@@ -39,8 +39,11 @@ pub struct Settings {
     pub sidebar_width: Option<u32>,
     /// One sort order for the whole app (BRW-2).
     pub sort: Sort,
-    /// Whether to check for updates (SET-4); asked on first run, used from M7.
+    /// Whether to check for updates (SET-4); asked on first run.
     pub check_for_updates: bool,
+    /// When a check last got an answer, as RFC 3339 in UTC (SET-4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_update_check: Option<String>,
     /// The Export dialog's last folder and choices (EXP-1, EXP-2).
     pub export: ExportSettings,
     /// The cloud services, by name, whose deletion notice has been explained:
@@ -127,6 +130,7 @@ impl Default for Settings {
             sidebar_width: None,
             sort: Sort::default(),
             check_for_updates: true,
+            last_update_check: None,
             export: ExportSettings::default(),
             explained_services: Vec::new(),
             leftover_caches: Vec::new(),

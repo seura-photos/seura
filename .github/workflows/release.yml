@@ -53,16 +53,31 @@ jobs:
           version=$(grep -m1 '^version = ' Cargo.toml | cut -d '"' -f2)
           test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME, but Cargo.toml says $version"; exit 1; }
 
+      # With signed update packages (SET-4), which only this workflow makes:
+      # they need the updater's private key, which only Nevada has. The build
+      # fails if the key is missing or the password is wrong.
       - name: Build the app (release)
         working-directory: ui
-        run: npm run tauri -- build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri -- build --config src-tauri/tauri.release.conf.json
+
+      - name: Check that Seura would accept the update packages
+        shell: bash
+        run: |
+          shopt -s failglob
+          python3 scripts/update_manifest.py --check "${GITHUB_REF_NAME#v}" target/release/bundle/*/*.sig
 
       - uses: actions/upload-artifact@v7
         with:
           name: seura-${{ runner.os }}
           path: |
             target/release/bundle/nsis/*.exe
+            target/release/bundle/nsis/*.exe.sig
             target/release/bundle/dmg/*.dmg
+            target/release/bundle/macos/*.app.tar.gz
+            target/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error
 
   release:
@@ -77,8 +92,9 @@ jobs:
           path: builds
           merge-multiple: true
 
-      # The artifacts keep their folders (nsis/, dmg/), so the files are a
-      # level down.
+      # The artifacts keep their folders (nsis/, dmg/, macos/), so the files
+      # are a level down. Nobody is offered this version until it's published
+      # and the website's manifests name it: scripts/update_manifest.py.
       - name: Create the draft pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -87,4 +103,4 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --draft --prerelease \
             --title "Seura Photos ${GITHUB_REF_NAME#v} (pre-release)" \
-            --notes "An early build of Seura Photos, before the beta: some features are still missing, and there are no automatic updates yet. It never changes your photos. It isn't signed for distribution. Windows: run the installer; SmartScreen may warn (More info → Run anyway). macOS: open the disk image, drag Seura Photos to Applications, and open it. The first time, macOS blocks it because it isn't from an identified developer; then open System Settings → Privacy & Security and choose Open Anyway."
+            --notes "An early build of Seura Photos, before the beta: some features are still missing. It never changes your photos. It isn't signed for distribution. Windows: run the installer; SmartScreen may warn (More info → Run anyway). macOS: open the disk image, drag Seura Photos to Applications, and open it. The first time, macOS blocks it because it isn't from an identified developer; then open System Settings → Privacy & Security and choose Open Anyway. The .sig and .app.tar.gz files are for Seura's own updates; you don't need them."
