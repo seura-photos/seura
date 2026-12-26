@@ -36,13 +36,16 @@ tauri-plugin-updater = { workspace = true }
 fluent-bundle = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-# The system text size (ACC-3), region (ACC-6), and sync folders (SET-1).
+# The system text size (ACC-3), region (ACC-6), sync folders (SET-1), and
+# the size of a window's frame (DSP-2).
 windows = { workspace = true, features = [
     "UI_ViewManagement",
     "Win32_Globalization",
     "Win32_Storage_CloudFilters",
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_WindowsAndMessaging",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]

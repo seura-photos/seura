@@ -25,7 +25,7 @@ Wording and structure are the design session's. Things not built yet are collect
 - On macOS 13 to 15, the Editor's live preview uses WebGL2 instead of WebGPU, which the web view has only from macOS Tahoe 26. The result is meant to look the same. [technical design §5 "Fallback", §12]
 - If the beta finds no testers on macOS 13 to 15, the minimum may be raised to Tahoe 26 before 1.0, in a new decision record. [technical design §12; m7-plan slice 13]
 - The 0.5 Mac download is `Seura.Photos_0.5.0_aarch64.dmg`, an Apple Silicon build. There is no Intel build in the release. [gh release view v0.5.0; .github/workflows/release.yml] See open question 2.
-- Minimum window size is 1280 × 720 logical pixels. [DSP-2; code: tauri.conf.json `minWidth`, `minHeight`]
+- The smallest screen is 1280 × 720 logical pixels, and the smallest window is 1280 × 640, not counting its title bar. Seura opens at 1440 × 900, or smaller where that doesn't fit between the taskbar, or the menu bar and Dock, and the edges of the screen. [DSP-2; code: tauri.conf.json `minWidth`, `minHeight`, `window_fit.rs`]
 
 ### Windows
 

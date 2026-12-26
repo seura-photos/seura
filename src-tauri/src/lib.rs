@@ -33,6 +33,7 @@ mod uninstalling;
 mod updates;
 mod viewer;
 mod welcome;
+mod window_fit;
 
 use library::{AppSettings, Library, LibraryChanged, ScanProgress, ThumbnailsReady};
 use std::sync::Mutex;
@@ -333,7 +334,17 @@ fn create_main_window(
         .cloned()
         .expect("tauri.conf.json defines the main window");
 
+    let wanted = window_fit::Size {
+        width: config.width,
+        height: config.height,
+    };
+    let smallest = window_fit::Size {
+        width: config.min_width.unwrap_or(0.0),
+        height: config.min_height.unwrap_or(0.0),
+    };
+    let screen = app.primary_monitor()?;
     let window = WebviewWindowBuilder::from_config(app.handle(), &config)?.incognito(true);
+    let window = window_fit::fitted(window, screen.as_ref(), wanted, smallest);
 
     // WebView2 doesn't support a data folder on a network drive, so a cache
     // on a drive that isn't fixed keeps it in the usual place instead

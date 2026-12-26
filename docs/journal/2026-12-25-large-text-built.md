@@ -27,3 +27,10 @@ At 200% the Library had 4% before. Review's Next is whole at every size, and its
 - **Maximized, it fits:** about 1280 × 649 for the app. Photos get 47% of it in the Library, 36% with Filter open.
 - **As a normal window, it doesn't.** It opens at 1440 × 900, so about 160 px of the right side is off the screen and the bottom is behind the taskbar. Made as small as it goes, 1280 × 720, about 80 px at the bottom are still out of reach.
 - The views themselves fit at 1280 × 640, at every text size up to 200%, in English or pseudo-translated.
+
+**The window now fits its screen** (#336). The design session made 1280 × 720 the smallest screen and 1280 × 640 the smallest window, and added that a window never opens larger than the free space, or partly off the screen. Claude Code built it before the window is created, so nothing jumps. Two details it settled:
+
+- **Tauri's `preventOverflow` wasn't enough.** It holds to the smallest size even on a screen smaller than that, and leaves out the title bar on macOS. Seura works the size out itself, and asks Windows for the title bar's height each time, since it grows with the text size.
+- **There was no position to correct.** Seura doesn't remember where its window was: it always opens in the middle of the main screen. That covers a second screen that's gone and a scaling that changed.
+
+Checked on Windows with a build that asks for 5000 × 3000 and a minimum of 4000 × 2000: on a 3440 × 1440 screen it opened at exactly the space above the taskbar. The normal build opens at 1440 × 900 as before. The Mac's Settings window follows the same rule.
