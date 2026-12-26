@@ -34,3 +34,5 @@ At 200% the Library had 4% before. Review's Next is whole at every size, and its
 - **There was no position to correct.** Seura doesn't remember where its window was: it always opens in the middle of the main screen. That covers a second screen that's gone and a scaling that changed.
 
 Checked on Windows with a build that asks for 5000 × 3000 and a minimum of 4000 × 2000: on a 3440 × 1440 screen it opened at exactly the space above the taskbar. The normal build opens at 1440 × 900 as before. The Mac's Settings window follows the same rule.
+
+**On the Mac, the page came out 32 points short.** The Mac session measured it (macOS 26.6.2, 1728 × 1117): the window was 1440 × 900 with its title bar, not without it, and the oversized build stopped 32 points above the bottom of the screen. Tauri's "inner" size has the title bar in it on macOS, so the old minimum, 1280 × 720, had really been 688 there. Seura now adds the title bar to what it asks for.

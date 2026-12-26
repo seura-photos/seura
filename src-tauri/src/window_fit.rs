@@ -73,9 +73,10 @@ pub fn fitted<'a, R: Runtime, M: Manager<R>>(
     smallest: Size,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let Some(screen) = screen else {
+        let frame = frame(1.0);
         return window
-            .inner_size(wanted.width, wanted.height)
-            .min_inner_size(smallest.width, smallest.height)
+            .inner_size(wanted.width, tauri_height(wanted.height, frame))
+            .min_inner_size(smallest.width, tauri_height(smallest.height, frame))
             .center();
     };
     let scale = screen.scale_factor();
@@ -88,11 +89,23 @@ pub fn fitted<'a, R: Runtime, M: Manager<R>>(
             height: f64::from(free.size.height) / scale,
         },
     };
-    let fit = fit(wanted, smallest, area, frame(scale));
+    let frame = frame(scale);
+    let fit = fit(wanted, smallest, area, frame);
     window
-        .inner_size(fit.size.width, fit.size.height)
-        .min_inner_size(fit.smallest.width, fit.smallest.height)
+        .inner_size(fit.size.width, tauri_height(fit.size.height, frame))
+        .min_inner_size(fit.smallest.width, tauri_height(fit.smallest.height, frame))
         .position(fit.x, fit.y)
+}
+
+/// What to ask Tauri for, so that this much is left for the contents. On
+/// macOS, its "inner" height has the title bar in it: Tauri lets a window's
+/// contents run under the title bar, then keeps the page below it.
+fn tauri_height(contents: f64, frame: Frame) -> f64 {
+    if cfg!(target_os = "macos") {
+        contents + frame.title
+    } else {
+        contents
+    }
 }
 
 /// The frame of a window on a screen with this scaling. The title bar grows
@@ -134,7 +147,8 @@ fn frame(scale: f64) -> Frame {
 }
 
 /// The frame of a window. A title bar is 28 points tall, and 32 since
-/// macOS 26; the larger only leaves a few points free on the older ones.
+/// macOS 26; with the larger, the contents get a few points more on the
+/// older ones.
 #[cfg(not(target_os = "windows"))]
 fn frame(_scale: f64) -> Frame {
     Frame {
