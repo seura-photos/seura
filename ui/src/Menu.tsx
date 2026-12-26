@@ -12,6 +12,8 @@ import {
 const MARGIN = 8;
 
 type Props = {
+  /** What it's for, as screen readers say it (ACC-2). */
+  label: string;
   x: number;
   y: number;
   /** "end" puts its right edge at `x`, for a menu from a button at the
@@ -41,6 +43,7 @@ type Props = {
  * would run off the bottom moves up, and one taller than the window scrolls.
  */
 export function Menu({
+  label,
   x,
   y,
   align = "start",
@@ -117,6 +120,7 @@ export function Menu({
       ref={menu}
       className="menu"
       role="menu"
+      aria-label={label}
       style={{ ...position, ...placed }}
       onClick={(event) => event.stopPropagation()}
       onKeyDown={onKeyDown}

@@ -72,7 +72,7 @@ export function PhotoMenu({ ids, x, y, onClose }: Props) {
   }
 
   return (
-    <Menu x={x} y={y} onClose={onClose}>
+    <Menu label={t("info-selected", { count: ids.length })} x={x} y={y} onClose={onClose}>
       <button
         type="button"
         role="menuitem"
@@ -124,6 +124,7 @@ export function PhotoMenu({ ids, x, y, onClose }: Props) {
       </button>
       {presets && (
         <Menu
+          label={t("photo-presets")}
           x={presets.x}
           y={presets.y}
           flipX={presets.flipX}

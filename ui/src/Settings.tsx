@@ -197,7 +197,12 @@ function SettingsPageView() {
                     ? t("library-photo-count", { count: folder.total })
                     : t("library-unavailable")}
                 </span>
-                <button type="button" className="button" onClick={() => setRemoving(folder)}>
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={t("settings-remove-folder", { folder: folder.name })}
+                  onClick={() => setRemoving(folder)}
+                >
                   {t("settings-remove")}
                 </button>
               </li>

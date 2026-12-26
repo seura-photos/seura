@@ -135,7 +135,7 @@ export function PresetsSection({ id, canSave, canApply, onPreview, onApply }: Pr
 
       {menu &&
         createPortal(
-          <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          <Menu label={menu.preset.name} x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
             <button
               type="button"
               role="menuitem"

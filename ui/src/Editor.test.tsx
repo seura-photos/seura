@@ -23,15 +23,15 @@ const mocks = vi.hoisted(() => ({
   openPhoto:
     vi.fn<(id: number, width: number, height: number, download: boolean) => Promise<unknown>>(),
   closePhoto: vi.fn(() => Promise.resolve(null)),
-  editorRegion: vi.fn(() => Promise.resolve({ status: "ok", data: { width: 4, height: 3 } })),
+  editorRegion: vi.fn(() => Promise.resolve({ status: "ok", data: { width: 800, height: 600 } })),
   draw: vi.fn(),
   presets: vi.fn<() => Promise<unknown>>(),
   presetPreview: vi.fn<(id: number, name: string) => Promise<unknown>>(),
   // Saved settings beside brightness, which the slider must keep.
   opened: {
     kind: "opened",
-    width: 4,
-    height: 3,
+    width: 800,
+    height: 600,
     fullWidth: 4032,
     fullHeight: 3024,
     settings: { exposureEv: 0.4, contrast: 20 } as Record<string, unknown>,
@@ -79,9 +79,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 vi.mock("./preview", async () => ({
   // The real geometry: it's arithmetic, not the GPU.
   ...(await vi.importActual<typeof import("./preview/geometry")>("./preview/geometry")),
-  fetchLinear: vi.fn(() =>
-    Promise.resolve({ width: 4, height: 3, data: new Uint16Array(4 * 3 * 4) }),
-  ),
+  fetchLinear: vi.fn(() => Promise.resolve({ width: 800, height: 600, data: new Uint16Array(0) })),
   createPreview: vi.fn(() =>
     Promise.resolve({ name: "webgpu", upload: vi.fn(), draw: mocks.draw, destroy: vi.fn() }),
   ),
@@ -107,6 +105,21 @@ vi.stubGlobal(
 for (const size of ["clientWidth", "clientHeight", "offsetWidth", "offsetHeight"]) {
   Object.defineProperty(HTMLElement.prototype, size, { configurable: true, get: () => 800 });
 }
+
+/** Moves the window to a screen with another scaling, as the browser tells
+ * of it: through the media query for the ratio it had. */
+function rescale(ratio: number) {
+  act(() => {
+    vi.stubGlobal("devicePixelRatio", ratio);
+    for (const changed of [...ratioChanged]) changed();
+  });
+}
+const ratioChanged = new Set<() => void>();
+vi.stubGlobal("matchMedia", () => ({
+  matches: false,
+  addEventListener: (_: string, changed: () => void) => ratioChanged.add(changed),
+  removeEventListener: (_: string, changed: () => void) => ratioChanged.delete(changed),
+}));
 
 function photo(id: number): PhotoInfo {
   return {
@@ -529,7 +542,7 @@ describe("Editor", () => {
     edit();
     await brightness();
     const canvas = screen.getByLabelText("IMG_7.jpg, edited") as HTMLCanvasElement;
-    expect([canvas.width, canvas.height]).toEqual([4, 3]);
+    expect([canvas.width, canvas.height]).toEqual([800, 600]);
 
     fireEvent.click(screen.getByRole("button", { name: "Rotate right" }));
 
@@ -538,7 +551,7 @@ describe("Editor", () => {
       expect(mocks.editPhoto).toHaveBeenCalledWith(7, { kind: "turn", turn: "right" }),
     );
     await waitFor(() => expect(mocks.draw).toHaveBeenLastCalledWith(turned));
-    expect([canvas.width, canvas.height]).toEqual([3, 4]);
+    expect([canvas.width, canvas.height]).toEqual([600, 800]);
     expect(screen.getByRole("button", { name: "Undo Rotate right" })).toBeTruthy();
 
     fireEvent.keyDown(window, { key: "[" });
@@ -577,14 +590,14 @@ describe("Editor", () => {
     mocks.opened.settings = { exposureEv: 0.4, contrast: 20, ...geometry };
     edit();
     await brightness();
-    // The 4 × 3 preview on its side is 3 × 4, and half as wide cropped.
+    // The 800 × 600 preview on its side is 600 × 800, and half as wide cropped.
     const canvas = screen.getByLabelText("IMG_7.jpg, edited") as HTMLCanvasElement;
-    expect([canvas.width, canvas.height]).toEqual([2, 4]);
+    expect([canvas.width, canvas.height]).toEqual([300, 800]);
     fireEvent.keyDown(window, { key: "\\" });
     await waitFor(() =>
       expect(mocks.draw).toHaveBeenLastCalledWith({ ...mocks.neutral, ...geometry }),
     );
-    expect([canvas.width, canvas.height]).toEqual([2, 4]);
+    expect([canvas.width, canvas.height]).toEqual([300, 800]);
     fireEvent.keyUp(window, { key: "\\" });
   });
 
@@ -928,6 +941,22 @@ describe("Editor", () => {
     fireEvent.keyDown(window, { key: "-" });
     fireEvent.click(fit);
     expect(fit.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keeps the fitted photo sharp when the screen's scaling rises (DSP-1)", async () => {
+    edit();
+    await brightness();
+    // Opened at the size it's shown at: nothing more to fetch.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    expect(mocks.editorRegion).not.toHaveBeenCalled();
+    rescale(2);
+    await waitFor(() => expect(mocks.editorRegion).toHaveBeenCalled());
+    const [id, x, y, width, height, outWidth] = mocks.editorRegion.mock.calls[0] as unknown[];
+    // The whole photo, with more pixels than it was opened with.
+    expect([id, x, y, width, height]).toEqual([7, 0, 0, 4032, 3024]);
+    expect(outWidth).toBeGreaterThan(800);
+    expect(screen.getByRole("button", { name: "Fit" }).getAttribute("aria-pressed")).toBe("true");
+    rescale(1);
   });
 
   it("opens the next photo fitted (EDT-1)", async () => {

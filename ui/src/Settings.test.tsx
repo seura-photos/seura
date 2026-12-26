@@ -133,7 +133,7 @@ describe("Settings (SET-2)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add folder…" }));
     expect(await screen.findByText("Added. Scanning for photos…")).toBeTruthy();
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0] as HTMLElement);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Remove ./ })[0] as HTMLElement);
     const confirm = await screen.findByRole("alertdialog");
     expect(confirm.textContent).toContain("Its photos stay where they are");
     // Cancel has the focus (INT-5).

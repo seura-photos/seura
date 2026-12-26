@@ -5,6 +5,8 @@ import { Menu } from "./Menu";
 import { t } from "./messages";
 
 type MenuProps = {
+  /** The folder's name. */
+  name: string;
   x: number;
   y: number;
   /** Expand all beneath, for a folder with folders in it (LIB-2). */
@@ -17,9 +19,9 @@ type MenuProps = {
 };
 
 /** The menu for a folder, opened by right-click or the context-menu key. */
-export function FolderMenu({ x, y, onExpand, onRemove, onCleanUp, onClose }: MenuProps) {
+export function FolderMenu({ name, x, y, onExpand, onRemove, onCleanUp, onClose }: MenuProps) {
   return (
-    <Menu x={x} y={y} onClose={onClose}>
+    <Menu label={name} x={x} y={y} onClose={onClose}>
       {onExpand && (
         <button type="button" role="menuitem" className="menu-item" onClick={onExpand}>
           {t("tree-expand-beneath")}

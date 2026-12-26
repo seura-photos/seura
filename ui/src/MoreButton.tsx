@@ -38,7 +38,7 @@ export function MoreButton() {
         <Ellipsis className="icon" aria-hidden />
       </button>
       {menu && (
-        <Menu x={menu.x} y={menu.y} align="end" onClose={() => setMenu(null)}>
+        <Menu label={t("more")} x={menu.x} y={menu.y} align="end" onClose={() => setMenu(null)}>
           <button
             type="button"
             role="menuitem"

@@ -515,7 +515,7 @@ export function Editor({ id, forceWebgl2 }: Props) {
     stage,
     area,
     inset,
-    photo: shown && { id: shown.id, full: shown.full },
+    photo: shown && { id: shown.id, full: shown.full, preview: shown.width },
     geometry: drawnSettings,
     cut: async (photoId, region, width, height) => {
       const result = await commands.editorRegion(

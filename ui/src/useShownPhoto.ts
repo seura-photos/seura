@@ -11,6 +11,7 @@ import {
   type Placement,
 } from "./preview";
 import { useStore } from "./store";
+import { usePixelRatio } from "./usePixelRatio";
 import type { Size } from "./zoom";
 
 /** A resize must rest this long before the photo is decoded again for the new size. */
@@ -47,9 +48,10 @@ export function useShownPhoto(
   const detailBackend = useRef<Promise<Backend | null> | null>(null);
   /** The shown photo's guide image, which its zoomed-in parts share. */
   const shownGuide = useRef<{ id: number; guide: LinearImage } | null>(null);
-  /** The shown photo's pixels, kept so a change to its edits alone, such
-   * as a rotation, draws it again without fetching them again. */
-  const shownImage = useRef<{ id: number; image: LinearImage } | null>(null);
+  /** The shown photo's pixels, and the size they were asked for, kept so a
+   * change to its edits alone, such as a rotation, draws it again without
+   * fetching them again. */
+  const shownImage = useRef<{ id: number; size: string; image: LinearImage } | null>(null);
   /** Settles once the last renderers made on these canvases are destroyed. */
   const released = useRef<Promise<void>>(Promise.resolve());
   // The stage's size in CSS pixels: `area` follows the window at once, to
@@ -61,7 +63,7 @@ export function useShownPhoto(
   // Try again after a failed download asks for the photo once more.
   const [attempt, setAttempt] = useState(0);
 
-  const scale = window.devicePixelRatio;
+  const scale = usePixelRatio();
 
   // One renderer per canvas for the view's life; each new image is uploaded
   // to one of them.
@@ -117,12 +119,15 @@ export function useShownPhoto(
   useEffect(() => {
     if (id === null || settled.width === 0 || settled.height === 0) return;
     let live = true;
+    const width = Math.round(settled.width * scale);
+    const height = Math.round(settled.height * scale);
+    const asked = `${width}x${height}`;
     const ask = (download: boolean) =>
       commands.viewPhoto(
         id,
         neighborKey === "" ? [] : neighborKey.split(",").map(Number),
-        Math.round(settled.width * scale),
-        Math.round(settled.height * scale),
+        width,
+        height,
         download,
       );
     const show = async () => {
@@ -149,9 +154,12 @@ export function useShownPhoto(
       const data = result.data;
       if (data.kind === "cloudOnly") return;
       // The library changed, but this photo's pixels are the ones shown:
-      // only its edits may be new (BRW-10, BRW-11).
+      // only its edits may be new (BRW-10, BRW-11). At another size, such
+      // as after the window grew, they'd be soft (DSP-1).
       const kept =
-        shownImage.current?.id === id && shownGuide.current?.id === id
+        shownImage.current?.id === id &&
+        shownImage.current.size === asked &&
+        shownGuide.current?.id === id
           ? { image: shownImage.current.image, guide: shownGuide.current.guide }
           : null;
       const [image, guide] = kept
@@ -167,7 +175,7 @@ export function useShownPhoto(
       element.height = drawn.height;
       renderer.upload(image, guide, { full });
       shownGuide.current = { id, guide };
-      shownImage.current = { id, image };
+      shownImage.current = { id, size: asked, image };
       renderer.draw(data.settings);
       setStatus({
         kind: "shown",
