@@ -6,7 +6,7 @@
 
 | View | 100% | 125% | 150% | 200% |
 | --- | --- | --- | --- | --- |
-| Library, heading scrolled away at 150% and more | 49% | 36% | 41% | 38% |
+| Library, heading scrolled away at 150% and more (first limit, 32rem) | 49% | 36% | 41% | 38% |
 | Library, Filter open with one filter set | 38% | **21%** | scrolls away | scrolls away |
 | Viewer | 69% | 63% | 60% | 56% |
 | Editor | 62% | 56% | 50% | 47% |
@@ -19,3 +19,11 @@ At 200% the Library had 4% before. Review's Next is whole at every size, and its
 **For the design session:** at 125% the window counts as tall (36rem), so the filters stay in place and leave the photos 21% of it, or 19% pseudo-translated.
 
 **Found on the way,** all from things that grow beside a thumbnail that doesn't: the quick fixes were wider than the photo, and the "edited" badge was under the stars. The buttons now stop at 44 px, and with large text the badge sits above the stars.
+
+**Answered, 2026-12-26:** the design session chose 38rem for a short window, not Claude Code's suggested 40, so the heading and filters now scroll away at 125% too.
+
+**A 1920 × 1080 screen at 150% scaling** (the design session's question, 2026-12-26). It has 1280 × 720 to give, less the taskbar and the title bar. No such screen was at hand, so Claude Code ran builds with the window's sizes scaled up on ordinary screens, and measured the views at the heights that leaves.
+
+- **Maximized, it fits:** about 1280 × 649 for the app. Photos get 47% of it in the Library, 36% with Filter open.
+- **As a normal window, it doesn't.** It opens at 1440 × 900, so about 160 px of the right side is off the screen and the bottom is behind the taskbar. Made as small as it goes, 1280 × 720, about 80 px at the bottom are still out of reach.
+- The views themselves fit at 1280 × 640, at every text size up to 200%, in English or pseudo-translated.

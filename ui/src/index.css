@@ -131,7 +131,7 @@ textarea {
 }
 
 /* One pixel wide while the window is short for the text size, which
-   useShortWindow.ts watches: 720 px at 150% or more. */
+   useShortWindow.ts watches: 720 px at 125% or more. */
 .short-probe {
   position: absolute;
   width: 0;
@@ -139,7 +139,7 @@ textarea {
   visibility: hidden;
 }
 
-@container window (height < 32rem) {
+@container window (height < 38rem) {
   .short-probe {
     width: 1px;
   }
