@@ -4,7 +4,7 @@ Status: approved · Last updated: 2026-10-27
 
 The wireframes live on a design canvas in the project owner's Claude account. This document records what they establish, screen by screen, so the decisions are available in the repository. They define layout and flow only; visual styling (color, type, iconography) comes later. Requirement IDs refer to the [functional spec](../functional-spec.md); flows are in [user-flows.md](user-flows.md).
 
-All screens were drawn at 1280×800 logical pixels, close to the 1280×720 minimum (DSP-2), plus one Library at 1920×1080 to show how extra space is used (DSP-3).
+All screens were drawn at 1280×800 logical pixels, somewhat taller than the smallest window, 1280×640 (DSP-2), plus one Library at 1920×1080 to show how extra space is used (DSP-3).
 
 ## Shared structure
 
@@ -148,7 +148,7 @@ One page in the uninstaller, in place of Tauri's confirmation page, with standar
 
 ## 12. Large text in a small window (DSP-2, ACC-3)
 
-At 1280×720, text at 150% or 200% leaves the space of a much smaller window. These rules decide what gives way. Each depends only on the window's size and the text size, never on what's selected, set, or typed, so nothing moves while someone works (INT-7). The widths in rem were measured in the app at 1280×720, in English and pseudo-translated, at 100%, 125%, 150%, and 200%.
+In a small window, text at 150% or 200% leaves the space of a much smaller window. These rules decide what gives way. Each depends only on the window's size and the text size, never on what's selected, set, or typed, so nothing moves while someone works (INT-7). The widths in rem were measured in the app at 1280×720, in English and pseudo-translated, at 100%, 125%, 150%, and 200%, and checked at 1280×640.
 
 **In every view**
 
@@ -164,7 +164,7 @@ At 1280×720, text at 150% or 200% leaves the space of a much smaller window. Th
 - **The Editor's tool panel** takes at most 36%. Hold to compare and Done go one above the other when they don't fit side by side, Done first.
 - Text in panels wraps, and names of folders and tags, on chips too, are cut short with a tooltip. Below 50rem, Crop's ratios are in two columns instead of three. At 1280 px, 100%, nothing changes.
 
-**The Library, when the window is short** (less than 38rem tall, so at 1280×720 with text at 125% or more; at 32rem, first chosen, photos got 21% of the window at 125% with the filters open)
+**The Library, when the window is short** (less than 38rem tall, so at 1280×720 or 1280×640 with text at 125% or more, and never at 100%; at 32rem, first chosen, photos got 21% of the window at 125% with the filters open)
 
 - The review banner, the folder heading with its controls, and the filters scroll away with the photos, instead of staying above them. The scroll starts at the top when a folder is opened, so they're seen first.
 - While filters are set, the status bar, which never scrolls, shows "3 of 214 photos · Clear filters", so they're still visible and cleared in one click (FND-1).
