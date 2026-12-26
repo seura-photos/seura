@@ -20,7 +20,8 @@ Two sets of tokens, light and dark; the app follows the operating system's setti
 | photo | `#F7F7F7` | `#1A1A1A` | Behind photos: grid, viewer, editor, review |
 | panel | `#F0F0F0` | `#222222` | Header, sidebar, info and edit panels |
 | surface | `#FFFFFF` | `#2E2E2E` | Buttons, fields, chips, cards |
-| border | `#D6D6D6` | `#3A3A3A` | Dividers and control outlines |
+| border | `#D6D6D6` | `#3A3A3A` | Dividers and the outlines of buttons |
+| fieldBorder | `#7A7A7A` | `#808080` | Edges of text fields, lists, and anything else to fill in except checkboxes, which keep the system's own edge, which only their edge identifies (4.3:1 on surface and 3.8:1 on panel in light mode, 3.4:1 and 4.0:1 in dark; WCAG 1.4.11 asks 3:1). A focused field keeps it and gets the focus ring |
 | text | `#1B1B1B` | `#ECECEC` | Primary text |
 | textSecondary | `#5E5E5E` | `#A0A0A0` | Labels, counts, metadata |
 | accent | `#3352CC` | `#3D5BE0` | Main action fill, selection outline (white text on it) |
@@ -37,7 +38,7 @@ Two sets of tokens, light and dark; the app follows the operating system's setti
 | ratingOff | `#7A7A7A` | `#808080` | Empty stars, drawn as outlines (3:1 or more on the panel and surface) |
 | ratingDisabled | `#C9C9C9` | `#4D4D4D` | Stars in a read-only folder; disabled controls are exempt from contrast, and a line of text says why (TAG-7) |
 
-Markers drawn over photos (edited, rating, hover tools) use a dark translucent pill with white content, which reads on any photo in either mode.
+Markers drawn over photos (edited, rating, hover tools) use a dark translucent pill with white content, which reads on any photo in either mode. Badges on thumbnails use toolbarOnPhoto, the darker of the two pills, so the gold stars are 4.7:1 even over a white photo; on onPhoto they'd be 2.7:1.
 
 **Brand dots**, for the mark, website, and installer only: blue `#3352CC`, sky `#7FA3E8`, green `#3E9A6A`, gold `#E9B949`, orange `#E8823A`, rose `#D9606A`.
 

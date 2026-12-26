@@ -4,7 +4,7 @@ Status: approved · Last updated: 2026-10-27
 
 The wireframes live on a design canvas in the project owner's Claude account. This document records what they establish, screen by screen, so the decisions are available in the repository. They define layout and flow only; visual styling (color, type, iconography) comes later. Requirement IDs refer to the [functional spec](../functional-spec.md); flows are in [user-flows.md](user-flows.md).
 
-All screens were drawn at 1280×800 logical pixels, close to the 1280×720 minimum (DSP-2), plus one Library at 1920×1080 to show how extra space is used (DSP-3).
+All screens were drawn at 1280×800 logical pixels, somewhat taller than the smallest window, 1280×640 (DSP-2), plus one Library at 1920×1080 to show how extra space is used (DSP-3).
 
 ## Shared structure
 
@@ -145,3 +145,41 @@ One page in the uninstaller, in place of Tauri's confirmation page, with standar
 - **Buttons:** Uninstall and Cancel.
 - **If the clean-up fails,** before the program is removed: "Seura couldn't remove everything you chose: [reason]. Uninstall the program anyway? If you choose No, Seura stays installed, and you can try again." Yes and No; No is the default.
 - **If edit files were left,** before the uninstaller closes: "Seura Photos was uninstalled, but some edit files were left beside your photos." Then a line for each reason, with Clean up's words, and "Their names end in .seura.json."
+
+## 12. Large text in a small window (DSP-2, ACC-3)
+
+In a small window, text at 150% or 200% leaves the space of a much smaller window. These rules decide what gives way. Each depends only on the window's size and the text size, never on what's selected, set, or typed, so nothing moves while someone works (INT-7). The widths in rem were measured in the app at 1280×720, in English and pseudo-translated, at 100%, 125%, 150%, and 200%, and checked at 1280×640.
+
+**In every view**
+
+- **Photos don't grow with the text.** Thumbnails, the filmstrip's photos, and Export's previews keep their size in pixels; only the text beside them grows.
+- **Large buttons don't either, once they're large enough.** Anything already 44 px or more keeps its size until its text or icon needs more.
+- **On a thumbnail,** the quick fixes stop growing at 44 px, and below 50rem the edited badge sits above the stars, not beside them.
+- **One line for each toolbar.** Height is scarcer than width, so a toolbar never takes a second line. It gives way in this order: text that can be cut short with "…"; then the search box, down to 10rem; then words, leaving icons. A button that loses its word keeps it as its tooltip and accessible name, and shows its key if it did before. The main button (Edit, Next, Done) always keeps its word.
+
+**Side panels**
+
+- **The Library's sidebar** takes at most 22% of the window by default, and at most 32% when the user has widened it. The chosen width is kept and comes back when there's room.
+- **The Info panel** takes at most 28%, in the Library and the Viewer.
+- **The Editor's tool panel** takes at most 36%. Hold to compare and Done go one above the other when they don't fit side by side, Done first.
+- Text in panels wraps, and names of folders and tags, on chips too, are cut short with a tooltip. Below 50rem, Crop's ratios are in two columns instead of three. At 1280 px, 100%, nothing changes.
+
+**The Library, when the window is short** (less than 38rem tall, so at 1280×720 or 1280×640 with text at 125% or more, and never at 100%; at 32rem, first chosen, photos got 21% of the window at 125% with the filters open)
+
+- The review banner, the folder heading with its controls, and the filters scroll away with the photos, instead of staying above them. The scroll starts at the top when a folder is opened, so they're seen first.
+- While filters are set, the status bar, which never scrolls, shows "3 of 214 photos · Clear filters", so they're still visible and cleared in one click (FND-1).
+- In a taller window they stay in place, as now.
+
+**Toolbars.** The app's name goes below 60rem, and words below 50rem.
+
+| View | Gives way, in order |
+| --- | --- |
+| Library | The app's name (the mark stays); the search box; the words on Export, Enhance, and Review. Edit keeps its word |
+| Viewer | The file name; the word on the back button; the words on Export and Enhance. Edit keeps its word |
+| Editor | The file name; "Edits saved automatically", which becomes a check mark with that tooltip; the words on Copy edits and Export |
+
+**Review**
+
+- **Header:** the title is cut short, then the progress bar narrows, and below 6rem it's left out. "5 of 12" and Exit review always show.
+- **Action row,** narrower than 62rem: Back, Edit, Tag, and Enhance show their icon and key without the word. Below 50rem, Mark to delete does too, with its red icon, and "Marked ✓" becomes the filled icon; the banner on the photo still says it in words (REV-4). The stars narrow to 2rem but never below 44 px.
+- The order never changes, and Next is always whole, at the right end. If the row still doesn't fit, as with a long translation at 200%, the stars and Next go on a second line together, against the right edge.
