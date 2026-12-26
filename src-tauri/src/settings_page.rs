@@ -113,17 +113,24 @@ pub fn open_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window(WINDOW) {
         return window.set_focus();
     }
-    tauri::WebviewWindowBuilder::new(
+    let window = tauri::WebviewWindowBuilder::new(
         app,
         WINDOW,
         tauri::WebviewUrl::App("index.html#settings".into()),
     )
     .title(crate::messages::t("settings-title"))
-    .inner_size(640.0, 720.0)
-    .min_inner_size(560.0, 480.0)
     .minimizable(false)
-    .incognito(true)
-    .build()?;
+    .incognito(true);
+    let wanted = crate::window_fit::Size {
+        width: 640.0,
+        height: 720.0,
+    };
+    let smallest = crate::window_fit::Size {
+        width: 560.0,
+        height: 480.0,
+    };
+    let screen = app.primary_monitor()?;
+    crate::window_fit::fitted(window, screen.as_ref(), wanted, smallest).build()?;
     Ok(())
 }
 

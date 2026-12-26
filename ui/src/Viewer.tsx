@@ -183,12 +183,21 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
       tabIndex={-1}
     >
       <header className="viewer-bar">
-        <button type="button" className="button" onClick={closeViewer}>
+        <button
+          type="button"
+          className="button viewer-back"
+          title={t("viewer-back", { folder })}
+          onClick={closeViewer}
+        >
           <ChevronLeft className="icon" aria-hidden />
           <span className="visually-hidden">{t("viewer-back", { folder })}</span>
-          <span aria-hidden>{folder}</span>
+          <span className="viewer-folder" aria-hidden>
+            {folder}
+          </span>
         </button>
-        <span className="viewer-name">{photo.name}</span>
+        <span className="viewer-name" title={photo.name}>
+          {photo.name}
+        </span>
         <span className="meta">
           {t("viewer-position", { position: index + 1, total: photos.length })}
         </span>
@@ -204,11 +213,12 @@ export function Viewer({ folder, forceWebgl2 }: Props) {
         <button
           type="button"
           className="button toolbar-export"
+          title={t("toolbar-export")}
           disabled={shown === null}
           onClick={() => void askExport([photo.id])}
         >
           <Upload className="icon" aria-hidden />
-          {t("toolbar-export")}
+          <span className="word">{t("toolbar-export")}</span>
         </button>
         <MoreButton />
       </header>

@@ -1,4 +1,14 @@
-import { ArrowLeft, ArrowRight, ChevronLeft, RotateCcwSquare, RotateCwSquare } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronLeft,
+  RotateCcwSquare,
+  RotateCwSquare,
+  SlidersHorizontal,
+  Sparkles,
+  Tag,
+  Trash2,
+} from "lucide-react";
 import { type MouseEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { commands, type PhotoDetails } from "./bindings";
 import { CloudPhoto } from "./CloudPhoto";
@@ -214,7 +224,9 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
           <ChevronLeft className="icon" aria-hidden />
           {t("review-exit")}
         </button>
-        <span className="viewer-name">{review.title}</span>
+        <span className="viewer-name" title={review.title}>
+          {review.title}
+        </span>
         <span className="meta review-position">
           {t("viewer-position", { position: index + 1, total: photos.length })}
         </span>
@@ -282,11 +294,12 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
         <button
           type="button"
           className="button review-action"
+          title={t("review-back")}
           disabled={!previous}
           onClick={() => previous && reviewTo(previous.id)}
         >
           <ArrowLeft className="icon" aria-hidden />
-          {t("review-back")}
+          <span className="word">{t("review-back")}</span>
         </button>
         <button
           type="button"
@@ -321,7 +334,8 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
           title={t("review-edit-key")}
           onClick={() => openEditor(photo.id)}
         >
-          {t("review-edit")}
+          <SlidersHorizontal className="icon narrow-icon" aria-hidden />
+          <span className="word">{t("review-edit")}</span>
           <span className="review-key" aria-hidden>
             E
           </span>
@@ -334,7 +348,8 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
           title={t("review-tag-key")}
           onClick={openTags}
         >
-          {t("review-tag")}
+          <Tag className="icon narrow-icon" aria-hidden />
+          <span className="word">{t("review-tag")}</span>
           <span className="review-key" aria-hidden>
             T
           </span>
@@ -350,7 +365,8 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
           title={t(photo.marked ? "review-unmark-key" : "review-mark-key")}
           onClick={toggleMark}
         >
-          {t(photo.marked ? "review-marked" : "review-mark")}
+          <Trash2 className="icon narrow-icon" aria-hidden />
+          <span className="word">{t(photo.marked ? "review-marked" : "review-mark")}</span>
           <span className="review-key" aria-hidden>
             X
           </span>
@@ -362,22 +378,26 @@ function ReviewPhotos({ forceWebgl2 }: Props) {
           title={t("quick-enhance-key")}
           onClick={() => quickAction("enhance")}
         >
-          {t("quick-enhance")}
+          <Sparkles className="icon narrow-icon" aria-hidden />
+          <span className="word">{t("quick-enhance")}</span>
           <span className="review-key" aria-hidden>
             A
           </span>
         </button>
-        <div className="info-stars review-stars" role="group" aria-label={t("review-stars")}>
-          <Stars ids={[photo.id]} rating={photo.rating} disabled={readOnly} />
+        {/* Together, so if the row must take a second line, they both do. */}
+        <div className="review-last">
+          <div className="info-stars review-stars" role="group" aria-label={t("review-stars")}>
+            <Stars ids={[photo.id]} rating={photo.rating} disabled={readOnly} />
+          </div>
+          <button
+            type="button"
+            className="button primary review-action review-next"
+            onClick={forward}
+          >
+            <ArrowRight className="icon" aria-hidden />
+            {t("review-next")}
+          </button>
         </div>
-        <button
-          type="button"
-          className="button primary review-action review-next"
-          onClick={forward}
-        >
-          <ArrowRight className="icon" aria-hidden />
-          {t("review-next")}
-        </button>
       </footer>
     </div>
   );

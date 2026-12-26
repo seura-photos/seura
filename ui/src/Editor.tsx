@@ -1,4 +1,6 @@
 import {
+  Check,
+  Copy,
   Redo2,
   RotateCcwSquare,
   RotateCwSquare,
@@ -6,7 +8,6 @@ import {
   TriangleAlert,
   TrianglesCenterlineDashedHorizontal,
   TrianglesCenterlineDashedVertical,
-  Copy,
   Undo2,
   Upload,
 } from "lucide-react";
@@ -1177,6 +1178,8 @@ export function Editor({ id, forceWebgl2 }: Props) {
     ? t("editor-redo-change", { change: shown.steps.redo })
     : t("editor-redo");
 
+  const savedLabel = t(problem === null ? "editor-saved-automatically" : "editor-not-saved");
+
   // Red-eye's corrections, and how many the crop hides.
   const corrections =
     shown &&
@@ -1212,9 +1215,16 @@ export function Editor({ id, forceWebgl2 }: Props) {
         </header>
       ) : (
         <header className="editor-bar">
-          <span className="editor-name">{photo.name}</span>
-          <span className="meta">
-            {problem === null ? t("editor-saved-automatically") : t("editor-not-saved")}
+          <span className="editor-name" title={photo.name}>
+            {photo.name}
+          </span>
+          <span className="meta editor-saved" title={savedLabel}>
+            {problem === null ? (
+              <Check className="icon narrow-icon" aria-hidden />
+            ) : (
+              <TriangleAlert className="icon narrow-icon" aria-hidden />
+            )}
+            <span className="word">{savedLabel}</span>
           </span>
           <div className="editor-history">
             <button
@@ -1242,20 +1252,22 @@ export function Editor({ id, forceWebgl2 }: Props) {
           <button
             type="button"
             className="button toolbar-export"
+            title={t("toolbar-copy-edits")}
             disabled={!shown}
             onClick={() => void copyEdits()}
           >
             <Copy className="icon" aria-hidden />
-            {t("toolbar-copy-edits")}
+            <span className="word">{t("toolbar-copy-edits")}</span>
           </button>
           <button
             type="button"
             className="button toolbar-export"
+            title={t("toolbar-export")}
             disabled={!shown}
             onClick={() => void askExport([id])}
           >
             <Upload className="icon" aria-hidden />
-            {t("toolbar-export")}
+            <span className="word">{t("toolbar-export")}</span>
           </button>
           <MoreButton />
         </header>

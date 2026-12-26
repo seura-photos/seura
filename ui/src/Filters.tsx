@@ -154,7 +154,9 @@ export function FilterChips() {
       <ul className="chips" aria-label={t("filter-active")}>
         {chips.map(({ key, label, clear }) => (
           <li key={key} className="chip">
-            {label}
+            <span className="chip-name" title={label}>
+              {label}
+            </span>
             <button
               type="button"
               className="chip-remove"
