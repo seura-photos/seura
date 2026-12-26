@@ -59,8 +59,9 @@ fn fit(wanted: Size, smallest: Size, area: Area, frame: Frame) -> Fit {
     Fit {
         size,
         smallest: within(smallest),
-        x: area.x + (room.width - size.width) / 2.0 - frame.edge,
-        y: area.y + (room.height - size.height) / 2.0,
+        // Whole pixels, so the system doesn't round the window's size up.
+        x: area.x + ((room.width - size.width) / 2.0).floor() - frame.edge,
+        y: area.y + ((room.height - size.height) / 2.0).floor(),
     }
 }
 
@@ -211,6 +212,18 @@ mod tests {
         assert_eq!((fit.size.width, fit.size.height), (1440.0, 768.0));
         assert_eq!(fit.smallest, SMALLEST);
         assert_eq!((fit.x, fit.y), (0.0, 25.0));
+    }
+
+    /// The Mac it was measured on, with its Dock showing.
+    #[test]
+    fn dsp_2_opens_on_a_whole_pixel() {
+        let mac = Frame {
+            title: 32.0,
+            edge: 0.0,
+        };
+        let fit = fit(WANTED, SMALLEST, area(0.0, 33.0, 1728.0, 1001.0), mac);
+        assert_eq!(fit.size, WANTED);
+        assert_eq!((fit.x, fit.y), (144.0, 67.0));
     }
 
     #[test]
