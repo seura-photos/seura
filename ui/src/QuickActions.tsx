@@ -55,7 +55,7 @@ export function QuickActions({
         onClick={() => onAction("enhance")}
       >
         <Sparkles className="icon" aria-hidden />
-        {t("quick-enhance")}
+        <span className="word">{t("quick-enhance")}</span>
       </button>
     </div>
   );

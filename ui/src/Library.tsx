@@ -3,6 +3,7 @@ import {
   ArrowUpNarrowWide,
   ChevronsDownUp,
   Funnel,
+  GalleryHorizontalEnd,
   Plus,
   Search,
   Upload,
@@ -47,6 +48,7 @@ import { ConfirmRemove, FolderMenu } from "./RemoveFolder";
 import { SidebarDivider } from "./SidebarDivider";
 import { UpdateNotice } from "./Updates";
 import { anchorOf, DEFAULT_THUMBNAIL_SIZE, filterCount, useStore } from "./store";
+import { useShortWindow } from "./useShortWindow";
 
 /** Where the tag picker sits: beside the last selected photo on screen,
  * in the grid's order, so it covers unselected ones rather than the
@@ -132,6 +134,22 @@ export function Library({ inert = false }: { inert?: boolean }) {
   const sidebar = useRef<HTMLDivElement>(null);
   const clearFilters = useStore((state) => state.clearFilters);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const probe = useRef<HTMLSpanElement>(null);
+  const short = useShortWindow(probe);
+  const page = useRef<HTMLDivElement>(null);
+  const pageHead = useRef<HTMLDivElement>(null);
+  const [headHeight, setHeadHeight] = useState(0);
+  useEffect(() => {
+    const element = pageHead.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeadHeight(element.offsetHeight));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  // Another folder or tag, or a search, starts at the top, with its heading.
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [folderId, tag, search]);
   const searchBox = useRef<HTMLInputElement>(null);
   // An empty library folder has no id, so nothing selected must not match it.
   const folder =
@@ -247,9 +265,13 @@ export function Library({ inert = false }: { inert?: boolean }) {
       style={
         sidebarWidth === null
           ? undefined
-          : ({ "--sidebar-chosen": `${String(sidebarWidth)}px` } as CSSProperties)
+          : ({
+              "--sidebar-chosen": `${String(sidebarWidth)}px`,
+              "--sidebar-most": "32%",
+            } as CSSProperties)
       }
     >
+      <span ref={probe} className="short-probe" aria-hidden />
       <header className="header">
         <img className="mark" src={mark} alt="" />
         <span className="wordmark">{t("app-short-name")}</span>
@@ -276,7 +298,7 @@ export function Library({ inert = false }: { inert?: boolean }) {
         {/* The selection if it's two or more photos, or the grid (REV-1). */}
         <button
           type="button"
-          className="button"
+          className="button toolbar-review"
           disabled={photos.length === 0}
           title={
             selection.ids.size >= 2
@@ -285,7 +307,8 @@ export function Library({ inert = false }: { inert?: boolean }) {
           }
           onClick={startReview}
         >
-          {t("review-start")}
+          <GalleryHorizontalEnd className="icon narrow-icon" aria-hidden />
+          <span className="word">{t("review-start")}</span>
         </button>
         {/* The selection's quick fixes, then Edit (wireframes, Library). */}
         <QuickActions
@@ -303,11 +326,12 @@ export function Library({ inert = false }: { inert?: boolean }) {
         <button
           type="button"
           className="button toolbar-export"
+          title={t("toolbar-export")}
           disabled={selection.ids.size === 0}
           onClick={() => void askExport([...selection.ids])}
         >
           <Upload className="icon" aria-hidden />
-          {t("toolbar-export")}
+          <span className="word">{t("toolbar-export")}</span>
         </button>
         <MoreButton />
       </header>
@@ -350,131 +374,139 @@ export function Library({ inert = false }: { inert?: boolean }) {
       <SidebarDivider sidebar={sidebar} />
 
       <main className="main">
-        <NewPhotos />
-        {folders.length === 0 ? (
-          <p className="empty">{t("library-empty")}</p>
-        ) : shown ? (
-          <>
-            <div className="folder-heading">
-              <div className="heading-name">
-                {/* In full on hover, wherever they're cut short (#72). */}
-                <h1 className="view-title" title={shown.title}>
-                  {shown.title}
-                </h1>
-                <span
-                  className="meta"
-                  title={
-                    "path" in shown
-                      ? `${shown.path} ${t("heading-separator")} ${shown.meta}`
-                      : shown.meta
-                  }
-                >
-                  {"path" in shown && (
-                    <>
-                      <span className="meta-path">{shown.path}</span>
-                      <span aria-hidden>{t("heading-separator")}</span>
-                    </>
-                  )}
-                  <span className="meta-count">{shown.meta}</span>
-                </span>
-              </div>
-              <div className="view-controls">
-                <button
-                  type="button"
-                  className={filtered ? "button active" : "button"}
-                  aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen(!filtersOpen)}
-                >
-                  <Funnel className="icon" aria-hidden />
-                  {filtered ? t("filter-with-count", { count: filters }) : t("filter")}
-                </button>
-                <label className="view-control">
-                  <span className="visually-hidden">{t("grid-sort")}</span>
-                  <select
-                    value={sortBy}
-                    onChange={(event) => void setSort(event.target.value, ascending)}
-                  >
-                    <option value="dateTaken">{t("grid-sort-date-taken")}</option>
-                    <option value="fileName">{t("grid-sort-file-name")}</option>
-                    <option value="dateModified">{t("grid-sort-date-modified")}</option>
-                  </select>
-                </label>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={ascending ? t("grid-ascending") : t("grid-descending")}
-                  title={ascending ? t("grid-ascending") : t("grid-descending")}
-                  onClick={() => void setSort(sortBy, !ascending)}
-                >
-                  {ascending ? (
-                    <ArrowUpNarrowWide className="icon" aria-hidden />
-                  ) : (
-                    <ArrowDownNarrowWide className="icon" aria-hidden />
-                  )}
-                </button>
-                <label className="view-control">
-                  {t("grid-size")}
-                  <input
-                    type="range"
-                    min={96}
-                    max={256}
-                    value={thumbnailSize}
-                    // A tick at the default, and a double-click goes back to
-                    // it (Nevada, #73).
-                    list="size-default"
-                    title={t("grid-size-reset")}
-                    onDoubleClick={() => setThumbnailSize(DEFAULT_THUMBNAIL_SIZE)}
-                    onChange={(event) => setThumbnailSize(Number(event.target.value))}
-                    // Dragged, it's continuous (#73); the arrow keys move it
-                    // 8 px at a time, so the keyboard isn't slow (ACC-1).
-                    onKeyDown={(event) => {
-                      const by = { ArrowLeft: -8, ArrowDown: -8, ArrowRight: 8, ArrowUp: 8 }[
-                        event.key
-                      ];
-                      if (by === undefined) return;
-                      event.preventDefault();
-                      setThumbnailSize(Math.min(256, Math.max(96, thumbnailSize + by)));
-                    }}
-                  />
-                  <datalist id="size-default">
-                    <option value={DEFAULT_THUMBNAIL_SIZE} />
-                  </datalist>
-                </label>
-              </div>
-            </div>
-            {filtersOpen && <FilterControls />}
-            <FilterChips />
-            {tagNode && tagNode.photos === null ? (
-              <p className="empty">{t("library-tag-empty", { tag: tagNode.tag })}</p>
-            ) : filtered && photos.length === 0 ? (
-              <div className="empty">
-                <p>{t("filter-none")}</p>
-                <button type="button" className="button" onClick={() => void clearFilters()}>
-                  {t("filter-clear")}
-                </button>
-              </div>
-            ) : search !== null && photos.length === 0 ? (
-              <p className="empty">{t("search-none", { text: search.trim() })}</p>
-            ) : (
-              <Grid
-                folder={shown.title}
-                photos={photos}
-                thumbs={thumbs}
-                downloading={downloading}
-                size={thumbnailSize}
-                selection={selection}
-                onSelect={selectPhoto}
-                onSelectAll={selectAllPhotos}
-                onOpen={(photo) => view(photo.id)}
-                onMenu={(ids, x, y) => setPhotoMenu({ ids, x, y })}
-                onQuick={(id, action) => quickAction([id], action)}
-                reveal={reveal}
-              />
+        {/* The scroller while the window is short for the text size; else the
+            grid scrolls below what's above it (wireframes, section 12). */}
+        <div className="main-page" ref={page} data-short={short}>
+          <div className="main-head" ref={pageHead}>
+            <NewPhotos />
+            {folders.length > 0 && shown && (
+              <>
+                <div className="folder-heading">
+                  <div className="heading-name">
+                    {/* In full on hover, wherever they're cut short (#72). */}
+                    <h1 className="view-title" title={shown.title}>
+                      {shown.title}
+                    </h1>
+                    <span
+                      className="meta"
+                      title={
+                        "path" in shown
+                          ? `${shown.path} ${t("heading-separator")} ${shown.meta}`
+                          : shown.meta
+                      }
+                    >
+                      {"path" in shown && (
+                        <>
+                          <span className="meta-path">{shown.path}</span>
+                          <span aria-hidden>{t("heading-separator")}</span>
+                        </>
+                      )}
+                      <span className="meta-count">{shown.meta}</span>
+                    </span>
+                  </div>
+                  <div className="view-controls">
+                    <button
+                      type="button"
+                      className={filtered ? "button active" : "button"}
+                      aria-expanded={filtersOpen}
+                      onClick={() => setFiltersOpen(!filtersOpen)}
+                    >
+                      <Funnel className="icon" aria-hidden />
+                      {filtered ? t("filter-with-count", { count: filters }) : t("filter")}
+                    </button>
+                    <label className="view-control">
+                      <span className="visually-hidden">{t("grid-sort")}</span>
+                      <select
+                        value={sortBy}
+                        onChange={(event) => void setSort(event.target.value, ascending)}
+                      >
+                        <option value="dateTaken">{t("grid-sort-date-taken")}</option>
+                        <option value="fileName">{t("grid-sort-file-name")}</option>
+                        <option value="dateModified">{t("grid-sort-date-modified")}</option>
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={ascending ? t("grid-ascending") : t("grid-descending")}
+                      title={ascending ? t("grid-ascending") : t("grid-descending")}
+                      onClick={() => void setSort(sortBy, !ascending)}
+                    >
+                      {ascending ? (
+                        <ArrowUpNarrowWide className="icon" aria-hidden />
+                      ) : (
+                        <ArrowDownNarrowWide className="icon" aria-hidden />
+                      )}
+                    </button>
+                    <label className="view-control">
+                      {t("grid-size")}
+                      <input
+                        type="range"
+                        min={96}
+                        max={256}
+                        value={thumbnailSize}
+                        // A tick at the default, and a double-click goes back to
+                        // it (Nevada, #73).
+                        list="size-default"
+                        title={t("grid-size-reset")}
+                        onDoubleClick={() => setThumbnailSize(DEFAULT_THUMBNAIL_SIZE)}
+                        onChange={(event) => setThumbnailSize(Number(event.target.value))}
+                        // Dragged, it's continuous (#73); the arrow keys move it
+                        // 8 px at a time, so the keyboard isn't slow (ACC-1).
+                        onKeyDown={(event) => {
+                          const by = { ArrowLeft: -8, ArrowDown: -8, ArrowRight: 8, ArrowUp: 8 }[
+                            event.key
+                          ];
+                          if (by === undefined) return;
+                          event.preventDefault();
+                          setThumbnailSize(Math.min(256, Math.max(96, thumbnailSize + by)));
+                        }}
+                      />
+                      <datalist id="size-default">
+                        <option value={DEFAULT_THUMBNAIL_SIZE} />
+                      </datalist>
+                    </label>
+                  </div>
+                </div>
+                {filtersOpen && <FilterControls />}
+                <FilterChips />
+              </>
             )}
-          </>
-        ) : (
-          <p className="empty">{t("library-pick-folder")}</p>
-        )}
+          </div>
+          {folders.length === 0 ? (
+            <p className="empty">{t("library-empty")}</p>
+          ) : !shown ? (
+            <p className="empty">{t("library-pick-folder")}</p>
+          ) : tagNode && tagNode.photos === null ? (
+            <p className="empty">{t("library-tag-empty", { tag: tagNode.tag })}</p>
+          ) : filtered && photos.length === 0 ? (
+            <div className="empty">
+              <p>{t("filter-none")}</p>
+              <button type="button" className="button" onClick={() => void clearFilters()}>
+                {t("filter-clear")}
+              </button>
+            </div>
+          ) : search !== null && photos.length === 0 ? (
+            <p className="empty">{t("search-none", { text: search.trim() })}</p>
+          ) : (
+            <Grid
+              folder={shown.title}
+              photos={photos}
+              thumbs={thumbs}
+              downloading={downloading}
+              size={thumbnailSize}
+              selection={selection}
+              onSelect={selectPhoto}
+              onSelectAll={selectAllPhotos}
+              onOpen={(photo) => view(photo.id)}
+              onMenu={(ids, x, y) => setPhotoMenu({ ids, x, y })}
+              onQuick={(id, action) => quickAction([id], action)}
+              reveal={reveal}
+              page={short ? page : null}
+              pageOffset={short ? headHeight : 0}
+            />
+          )}
+        </div>
         <Message />
       </main>
 
@@ -533,6 +565,12 @@ export function Library({ inert = false }: { inert?: boolean }) {
           ) : (
             <span>{t("library-photo-count", { count: shown.count })}</span>
           ))}
+        {/* The chips may be scrolled out of sight (FND-1). */}
+        {short && filtered && (
+          <button type="button" className="inline-link" onClick={() => void clearFilters()}>
+            {t("filter-clear")}
+          </button>
+        )}
         {selection.ids.size > 0 && (
           <span>{t("library-selected", { count: selection.ids.size })}</span>
         )}

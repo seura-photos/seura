@@ -982,6 +982,41 @@ describe("App", () => {
     await waitFor(() => expect(screen.queryByRole("list", { name: "Active filters" })).toBeNull());
   });
 
+  it("lets the heading and filters scroll away in a short window, with Clear filters below (DSP-2, FND-1)", async () => {
+    const restore = layOutGrid();
+    // The probe's container query, which jsdom doesn't work out.
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        return new DOMRect(0, 0, this.className === "short-probe" ? 1 : 800, 800);
+      });
+    try {
+      mocks.folders = [folder({ id: 1, root: 0, name: "Pictures", photos: 3, total: 3 })];
+      mocks.photos = [1, 2, 3].map((id) => photo(id));
+      render(<App />);
+      fireEvent.click(await screen.findByRole("treeitem", { name: /Pictures/ }));
+      await screen.findByRole("gridcell", { name: /IMG_2/ });
+      // One scroller, holding the heading and the photos.
+      const page = screen.getByRole("heading", { name: "Pictures" }).closest(".main-page");
+      expect(page?.getAttribute("data-short")).toBe("true");
+      expect(page?.contains(screen.getByRole("grid"))).toBe(true);
+      expect(screen.getByRole("grid").className).toContain("in-page");
+
+      // The status bar offers it only while a filter is set.
+      const status = screen.getByRole("contentinfo");
+      expect(within(status).queryByRole("button", { name: "Clear filters" })).toBeNull();
+      act(() => void useStore.getState().setFilter({ minRating: 3 }));
+      const clear = await within(status).findByRole("button", { name: "Clear filters" });
+      fireEvent.click(clear);
+      await waitFor(() =>
+        expect(within(status).queryByRole("button", { name: "Clear filters" })).toBeNull(),
+      );
+    } finally {
+      box.mockRestore();
+      restore();
+    }
+  });
+
   it("offers Start over for an unreadable edit file, then says where it went (FIL-4)", async () => {
     mocks.folders = [folder({ id: 1, root: 0, name: "Pictures", photos: 2, total: 2 })];
     mocks.photos = [photo(1), { ...photo(2), unreadable: true }];

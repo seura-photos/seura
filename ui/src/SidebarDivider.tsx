@@ -28,9 +28,12 @@ export function SidebarDivider({ sidebar }: { sidebar: RefObject<HTMLElement | n
   }, [sidebar]);
   const drag = useRef<{ x: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);
-  // Where a drag or key starts: the default until one is chosen.
-  const current = () =>
-    chosen ?? Math.round(sidebar.current?.getBoundingClientRect().width ?? SIDEBAR_WIDTHS.min);
+  // Where a drag or key starts: the width on screen, which in a small window
+  // can be less than the one chosen (wireframes, section 12).
+  const current = () => {
+    const width = Math.round(sidebar.current?.getBoundingClientRect().width ?? 0);
+    return chosen === null ? width || SIDEBAR_WIDTHS.min : width ? Math.min(chosen, width) : chosen;
+  };
   const stop = () => {
     drag.current = null;
     setDragging(false);

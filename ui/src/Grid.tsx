@@ -12,6 +12,7 @@ import {
 import {
   type KeyboardEvent,
   type MouseEvent,
+  type RefObject,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -48,6 +49,10 @@ type Props = {
   /** Rotate or enhance one photo from its hovered thumbnail (BRW-10);
    * none while those aren't available. */
   onQuick?: ((id: number, action: Quick) => void) | undefined;
+  /** What scrolls, if not the grid itself: the Library's page while the window
+   * is short, with the grid this far down it (wireframes, section 12). */
+  page?: RefObject<HTMLElement | null> | null;
+  pageOffset?: number;
 };
 
 const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform);
@@ -72,14 +77,17 @@ export function Grid({
   onMenu,
   reveal,
   onQuick,
+  page = null,
+  pageOffset = 0,
 }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [focusIndex, setFocusIndex] = useState(0);
   const pendingFocus = useRef(false);
 
   useEffect(() => {
-    const element = scroller.current;
+    const element = content.current;
     if (!element) return;
     const observer = new ResizeObserver(() => setWidth(element.clientWidth));
     observer.observe(element);
@@ -94,7 +102,8 @@ export function Grid({
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows,
-    getScrollElement: () => scroller.current,
+    getScrollElement: () => (page ?? scroller).current,
+    scrollMargin: pageOffset,
     estimateSize: () => step,
     overscan: 2,
     paddingStart: GAP,
@@ -173,7 +182,10 @@ export function Grid({
       onSelect(photo.id, { toggle: ctrl, range: event.shiftKey });
       return;
     }
-    const pageRows = Math.max(1, Math.floor((scroller.current?.clientHeight ?? step) / step) - 1);
+    const pageRows = Math.max(
+      1,
+      Math.floor(((page ?? scroller).current?.clientHeight ?? step) / step) - 1,
+    );
     const next = moveFocus(current, event.key, ctrl, columns, photos.length, pageRows);
     if (next === null) return;
     event.preventDefault();
@@ -206,7 +218,7 @@ export function Grid({
   return (
     <div
       ref={scroller}
-      className="grid"
+      className={page ? "grid in-page" : "grid"}
       role="grid"
       aria-label={t("grid-label", { folder })}
       aria-multiselectable="true"
@@ -214,14 +226,18 @@ export function Grid({
       aria-colcount={columns}
       onKeyDown={onKeyDown}
     >
-      <div style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
+      <div ref={content} style={{ height: virtualizer.getTotalSize(), position: "relative" }}>
         {items.map((row) => (
           <div
             key={row.key}
             role="row"
             aria-rowindex={row.index + 1}
             className="grid-row"
-            style={{ transform: `translateY(${row.start}px)`, height: cell, columnGap }}
+            style={{
+              transform: `translateY(${row.start - pageOffset}px)`,
+              height: cell,
+              columnGap,
+            }}
           >
             {photos.slice(row.index * columns, (row.index + 1) * columns).map((photo, column) => {
               const index = row.index * columns + column;

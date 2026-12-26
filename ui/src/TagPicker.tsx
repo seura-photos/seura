@@ -156,7 +156,9 @@ function Picker({ ids, anchor }: NonNullable<ReturnType<typeof useStore.getState
         <ul className="info-tags" aria-label={t("picker-added")}>
           {choices.onAll.map((tag) => (
             <li key={tag} className="chip">
-              {tag}
+              <span className="chip-name" title={tag}>
+                {tag}
+              </span>
               <button
                 type="button"
                 className="chip-remove"

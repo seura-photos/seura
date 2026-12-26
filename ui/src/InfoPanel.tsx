@@ -348,7 +348,9 @@ function Tags({
         <ul className="info-tags">
           {chips.map(({ tag, label }) => (
             <li key={tag} className="chip">
-              {label}
+              <span className="chip-name" title={label}>
+                {label}
+              </span>
               {!disabled && (
                 <button
                   type="button"
